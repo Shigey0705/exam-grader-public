@@ -35,3 +35,4 @@
 - docs/R1_FONT_DATA.md: AFM・文字コードデータ・Liberation対応ソースの出所と未解決事項
 - scripts/audit-font-data.mjs / tests/audit-font-data.test.mjs: 圧縮フォントデータ静的証拠
 - docs/ACCEPTANCE_REVIEW.md: R1〜R6既存証拠と未解決項目・一括受入
+- scripts/pdf_structure.py: 独立qpdf JSON構造検査・架空自己テスト
