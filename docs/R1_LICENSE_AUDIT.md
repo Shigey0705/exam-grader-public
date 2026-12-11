@@ -34,3 +34,11 @@ PDF.js追加通知7件（qcms 2、Brotli 1、JBIG2 2、OpenJPEG 2）について
 - [標準フォントREADME](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts/README.md)（blob 7ee4ce37db96690cb809a320bb4c851d62580e70）はLiberation Sans 1.07.4の未改変上流版とGPL v2＋フォント例外を明示。2.0以降のSIL OFL 1.1と混同していたTHIRD_PARTY_NOTICES.mdを訂正。 [LICENSE_LIBERATION](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts/LICENSE_LIBERATION)（blob 213c182658826562cdcc02472a4e0869e225f64d）原文を確認。例外がアプリ全体のGPL化を自動的に要求するとは断定しない。HTML配布時のフォントそのものの対応ソース提供その他の条件、例外の適用範囲は独立レビューで解決する。フォント置換はR4に影響し得るので未実施。
 - 新規 audit-upstream-assets.mjs は上流表の集合・件数・サイズ・Git blob、既存インベントリのSHA-256を照合し不一致時停止。npm tarballの強い固定SHA-512を補完するものでSHA-1単独の信頼根ではない。既存audit-bundleに接続。架空データ16件をローカルNode.js v22.16.0で合格。実パッケージとの統合検証、既存173件の再実行、GitHub CIは未実施。
 - 次回は監査結果の限定的な要約出力（資産件数・候補依存照合状況・ハッシュ等）を設計し、詳細ログ・HTMLは公開しない方針を維持。歴史的SHA-1候補3件の追加固定証拠、全ソースマップ分類、pdf-lib内包フォント、正式通知、Liberationの配布条件、独立レビューが残る。R1はOPENのまま。
+
+## PR #9 安全な監査要約とLiberation再配布準備
+- PR #8は e29c000c5486f8107347cb3ad105682fac2a8c43 にマージ。185件の実物照合はまだ未実行。
+- audit-summary.mjs は既存の詳細レポートから固定した候補9種・バンドル4種の識別子、件数、SHA-256、真偽値のみの新規オブジェクトを構築する。HTML本文、ライセンス本文、任意パス、ソース名、入力の自由記述を出力しない。異常時は固定エラー文で失敗し、元の例外内容を公開しない。件数・ハッシュ・185件一致・JSZip一致を検査。候補の通知0件・ソース比較0件やマップ欠落は未解決情報として表示する。要約は真正性・ライセンス完全性を単独で証明しない。ステータスはR1_OPEN固定。
+- 既存manual-validation.ymlの監査成功後にこの要約を出力する1行のみ追加。手動起動・読み取り専用・標準ランナー・初回試行・タイムアウト・詳細ログ削除・正式版拒否を維持。Artifacts・Releases・HTML・詳細レポートのアップロードは追加しない。既存の公開模擬検証ワークフローは変更しない。
+- 新規17件の架空データ単体テストをローカルNode.js 22.16.0で合格。既存189件の再実行・実パッケージ照合・GitHub CIは未実施。次回は合計206件の単体、185件実物照合、安全要約、HTML SHA-256、ブラウザ・120人負荷を確認。Actionsは別途明示承認後に新規手動起動1回のみ。
+- Liberationの上流[1.7系README](https://github.com/liberationfonts/liberation-1.7-fonts) は1.07.4のTTF配布物とSFDソースtarballを別々に案内する。[Debianソースパッケージ](https://packages.debian.org/bullseye/sparc/fonts-liberation) にも1.07.4のorig.tar.gz候補がある。これらは取得元候補であり、原本を取得・ハッシュ照合・展開・ビルド確認したわけではない。
+- [GPL v2 第3節](https://opensource.org/license/gpl-2.0) を踏まえ、保守的な案として対応ソース（SFD、ビルドスクリプト、原文通知、必要な変更情報）を確定し、正式HTMLと同じReleasesから無償で取得できるようにする。上流リンクだけへの依存を避ける。実際に同梱するTTF4件との対応関係、例外適用範囲、必要な提供内容、学校の配布権限、独立レビューは未確定。アプリ全体のライセンス変更やフォント置換は行わない。ソースアーカイブ取得・保管・公開も今回は行わない。

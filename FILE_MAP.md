@@ -29,3 +29,4 @@
 - scripts/audit-inventory.mjs / tests/audit-inventory.test.mjs: 同梱資産の集合・実バイト照合
 - docs/R1_LICENSE_AUDIT.md: R1の上流証拠・未解決事項
 - licenses/pdfjs-assets.tsv / scripts/audit-upstream-assets.mjs / tests/audit-upstream-assets.test.mjs: 固定上流185資産・通知の照合
+- scripts/audit-summary.mjs / tests/audit-summary.test.mjs: R1監査の固定項目だけを公開ログへ要約
