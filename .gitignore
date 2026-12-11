@@ -19,3 +19,10 @@ answers/
 backups/
 exports/
 .DS_Store
+dist/
+*.tgz
+*.tar.gz
+*.p12
+*.pem
+*.key
+*.xls
