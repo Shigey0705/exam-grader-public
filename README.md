@@ -3,7 +3,7 @@
 
 - 分割ソースが唯一の正本。生成物は単一のオフラインHTML。未承認のHTML・ZIP・成果物を公開しない。
 - 実答案・名簿・成績・秘密情報をコミット、Issue、PR、ログ、AIに入力しない。
-- 開発はChatGPT中心、Codex不使用、追加課金禁止。CIは公開設定と別途承認後に整備する。現在ワークフローは未導入。
+- 開発はChatGPT中心、Codex不使用、追加課金禁止。CIは手動検証専用の準備段階。Actionsの有効化・実行は別途承認。
 - Node.js 22以上で `node --test tests/*.test.mjs`。実行は承認された環境のみ。学校PCでHTMLを使用する際はNode.js不要。
 - [仕様](SPEC.md)・[開発ルール](AGENTS.md)・[ファイルマップ](FILE_MAP.md)・[正式配布条件](docs/RELEASE_GATE.md)・[外部ライブラリ通知](THIRD_PARTY_NOTICES.md)・[操作マニュアル](docs/USER_GUIDE.md)・[ビルド管理](DEPLOYMENT.md)。
 - docs内の機能別STEP文書は当時の設計記録であり、現在の未実装項目を示すものではない。

@@ -1,0 +1,66 @@
+name: Approved manual validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: approved-validation
+  cancel-in-progress: false
+jobs:
+  foundation:
+    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check runtime and unit tests
+        run: |
+          node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
+          node --test tests/*.test.mjs
+  offline-browser:
+    needs: foundation
+    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare fixed dependencies and validation tools
+        run: |
+          node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
+          bash scripts/prepare-pdf-spike.sh "$RUNNER_TEMP/pdf-spike"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk poppler-utils qpdf
+      - name: Build and audit without publishing files
+        run: |
+          root="$RUNNER_TEMP/pdf-spike"
+          node scripts/license-candidates.mjs "$root" > "$RUNNER_TEMP/license.log" 2>&1
+          node scripts/pdf-spike-build.mjs "$root" > "$RUNNER_TEMP/spike-build.log" 2>&1
+          node scripts/pdf-spike-build.mjs "$root" preview > "$RUNNER_TEMP/preview-build.log" 2>&1
+          node scripts/audit-bundle.mjs "$root" > "$RUNNER_TEMP/audit.log" 2>&1
+          if node scripts/pdf-spike-build.mjs "$root" release > "$RUNNER_TEMP/release-block.log" 2>&1; then
+            echo "Formal release unexpectedly accepted"
+            exit 1
+          fi
+          grep -q 'Formal release blocked' "$RUNNER_TEMP/release-block.log"
+          sha256sum dist/index.html
+          echo "Build and inventory checks passed; R1 remains OPEN."
+      - name: PDF and browser regression
+        run: |
+          root="$RUNNER_TEMP/pdf-spike"
+          node scripts/pdf-spike-browser.mjs "$root" > "$RUNNER_TEMP/pdf-test.log" 2>&1
+          node scripts/app-browser.mjs "$root" > "$RUNNER_TEMP/app-test.log" 2>&1
+          node scripts/demo-browser.mjs "$root" > "$RUNNER_TEMP/demo-test.log" 2>&1
+          echo "PDF, browser regression and synthetic demo checks passed."
+      - name: Synthetic workload and independent PDF verification
+        run: |
+          node scripts/validation-browser.mjs "$RUNNER_TEMP/pdf-spike" > "$RUNNER_TEMP/workload.log" 2>&1
+          echo "Synthetic workload and independent checks passed."
+      - name: Remove generated files and temporary test logs
+        if: always()
+        run: |
+          rm -rf -- dist "$RUNNER_TEMP/pdf-spike"
+          rm -f -- "$RUNNER_TEMP/"{license,spike-build,preview-build,audit,release-block,pdf-test,app-test,demo-test,workload}.log
