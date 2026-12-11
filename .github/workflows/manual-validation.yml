@@ -52,9 +52,23 @@ jobs:
       - name: PDF and browser regression
         run: |
           root="$RUNNER_TEMP/pdf-spike"
-          node scripts/pdf-spike-browser.mjs "$root" > "$RUNNER_TEMP/pdf-test.log" 2>&1
-          node scripts/app-browser.mjs "$root" > "$RUNNER_TEMP/app-test.log" 2>&1
-          node scripts/demo-browser.mjs "$root" > "$RUNNER_TEMP/demo-test.log" 2>&1
+          run_synthetic() {
+            local script="$1" log="$2" label="$3" rc
+            if node "scripts/$script" "$root" > "$RUNNER_TEMP/$log" 2>&1; then
+              echo "SYNTHETIC_SUITE $label PASS"
+            else
+              rc=$?
+              echo "SYNTHETIC_SUITE $label FAIL exit=$rc"
+              if [ "$label" = APP ]; then
+                # Only fixed allowlisted checkpoint tokens, never raw exception messages or log data.
+                grep -E '^SYNTHETIC_CASE (ROTATED|COMPOSITE|JAPANESE_SOURCE|JAPANESE|OUTSIDE|ANNOTATION) (BEGIN|IMPORT|TEMPLATE|GEOMETRY|GRADE|EXPORT|QPDF|TEXT|FONT|RESET|PASS)$' "$RUNNER_TEMP/$log" | tail -n 1 || true
+              fi
+              return "$rc"
+            fi
+          }
+          run_synthetic pdf-spike-browser.mjs pdf-test.log PDF
+          run_synthetic app-browser.mjs app-test.log APP
+          run_synthetic demo-browser.mjs demo-test.log DEMO
           echo "PDF, browser regression and synthetic demo checks passed."
       - name: Synthetic workload and independent PDF verification
         run: |
