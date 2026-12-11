@@ -25,3 +25,10 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 - 出力はメモリ内のmanifestBytesとsumsのみ。候補manifestは status:LOCKED_CANDIDATE、schemaVersion:1。固定の3依存バージョンを記載。承認済み状態・公開日時・公開Run IDは捏造せず、正式manifestの承認項目、依存の完全な棚卸し、実在性は後続で検証する。
 - SHA256SUMS.txt は index.html / manifest.json / THIRD_PARTY_NOTICES.txt の順に固定名とSHA-256を記録。自身のハッシュは含めない。verifyCandidate は入力から再構成し、manifestとチェックサムのバイト完全一致を要求。外部JSONの再解釈はしない。
 - この関数は真正性・公開許可・通知内容の適法性・実際のHTML形式を証明しない。GitHub API、ファイル書き込み、ネットワーク、タグや公開処理を持たない。テストは架空バイトのみ。既存の公開拒否を維持する。
+
+## PR #5: 模擬公開前検証（外部書き込みなし）
+- release/control.json の実バイトを固定の正規表現形式ではなく正規化済みJSONのバイト列と完全照合する。現在のLOCKED・approval:null以外、重複キー、空白違いも拒否。一般の承認JSONを解析する機能ではない。
+- simulateRelease は明示的にSIMULATEDと標識されたメモリ内入力のみ扱う。候補HTML、通知、manifest、チェックサムを再照合。模擬実行のリポジトリ、ワークフローパス、main、ソースSHA、実行ID、所有者、初回試行、完了・成功、HTMLハッシュ、Artifacts 0、必須ジョブ・検証ステップの成功を検査。
+- 2回分の模擬タグ・リリース一覧を照合し、一覧不完全・重複・不正形式・バージョン衝突・main変更・一覧変化を拒否する。未知のタグ形式も保守的に拒否。タグとリリースで同一バージョンを共有することは許容。
+- すべての模擬検証が成功しても実際の公開拒否関数を呼び、所定の拒否を確認した場合に限り SIMULATION_BLOCKED / LOCKED を返す。公開成功とは扱わない。公開API、書き込み権限、ネットワーク、ファイル保存、タグ作成、公開処理は存在しない。
+- 模擬入力のcompleteやsuccessは真正性・承認・GitHubの実在情報を証明しない。実APIのページング、runログのハッシュ証拠の取得と真正性検証、独立承認、原子的な競合防止、正式manifest、再現ビルド、公開用Environment設定は後続工程。現段階の試験をR1〜R6の承認としない。

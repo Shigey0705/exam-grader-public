@@ -24,3 +24,4 @@
 - release/control.json / scripts/release-policy.mjs / tests/release-policy.test.mjs: 公開ロック・承認形式検査・拒否テスト
 - docs/RELEASE_MANAGEMENT.md: Releases管理仕様と後続の安全条件
 - scripts/release-manifest.mjs / tests/release-manifest.test.mjs: JSTバージョン、候補manifest、SHA-256照合（メモリ内のみ）
+- scripts/release-preflight.mjs / tests/release-preflight.test.mjs: 模擬実行・一覧・候補バイト照合、公開拒否確認
