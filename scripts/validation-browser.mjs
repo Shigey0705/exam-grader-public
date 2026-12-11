@@ -12,8 +12,8 @@ const tmp=mkdtempSync(join(tmpdir(),'exam-grader-synthetic-'));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const W=595,H=842,IW=2480,IH=3508;
 const ascii=s=>Buffer.from(s,'ascii');
-function serialize(objects){
-  const chunks=[ascii('%PDF-1.4\n')],offsets=[0];let pos=chunks[0].length;
+function serialize(objects,version='1.4'){
+  const chunks=[ascii('%PDF-'+version+'\n')],offsets=[0];let pos=chunks[0].length;
   objects.forEach((obj,i)=>{offsets.push(pos);const b=Buffer.concat([ascii((i+1)+' 0 obj\n'),Buffer.isBuffer(obj)?obj:ascii(obj),ascii('\nendobj\n')]);chunks.push(b);pos+=b.length;});
   const table='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+pos+'\n%%EOF\n';
   return Buffer.concat([...chunks,ascii(table)]);
@@ -42,8 +42,15 @@ function sheet(count,first=1){
   objects[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+count+' >>';
   return serialize(objects);
 }
-function invalidPdf({catalog='',page='',streamExtra='',image='',width=200,height=160}={}){
-  return serialize(['<< /Type /Catalog /Pages 2 0 R '+catalog+' >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+width+' '+height+'] /Resources << '+(image?'/XObject << /Im1 5 0 R >>':'')+' >> /Contents 4 0 R '+page+' >>',stream(streamExtra,ascii('0 0 0 rg 20 20 20 20 re f')), ...(image?[stream(image,ascii('x'))]:[])]);
+function invalidPdf({catalog='',page='',streamExtra='',image='',width=200,height=160,version='1.4'}={}){
+  return serialize(['<< /Type /Catalog /Pages 2 0 R '+catalog+' >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+width+' '+height+'] /Resources << '+(image?'/XObject << /Im1 5 0 R >>':'')+' >> /Contents 4 0 R '+page+' >>',stream(streamExtra,ascii('0 0 0 rg 20 20 20 20 re f')), ...(image?[stream(image,ascii('x'))]:[])],version);
+}
+function manySmallPages(count){
+  const kids=Array.from({length:count},(_,i)=>(i+4)+' 0 R');
+  return serialize(['<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+count+' >>',
+    stream('',ascii('0 0 0 rg 20 20 20 20 re f')),
+    ...kids.map(()=> '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Resources << >> /Contents 3 0 R >>')]);
 }
 const r=rect=>({page:1,rect,view:[0,0,W,H],rotation:0,userUnit:1});
 const qs=[{max:5,criterion:'知識・技能',y:580},{max:7,criterion:'思考・判断・表現',y:390},{max:8,criterion:'知識・技能',y:200}].map((q,i)=>({id:'q-'+(i+1),label:'問'+(i+1),max:q.max,criterion:q.criterion,rubric:'架空基準',regions:{answer:r([30,q.y,390,q.y+140]),mark:r([430,q.y+20,560,q.y+100]),model:r([30,q.y,390,q.y+140])}}));
@@ -69,6 +76,9 @@ try{
   const cases=[
     ['encrypted',readFileSync(encryptedPath)],
     ['missing-eof',invalidPdf().subarray(0,-12)],
+    ['wrong-header',Buffer.from('synthetic non-PDF')],
+    ['too-many-pages',manySmallPages(241)],
+    ['oversize-user-unit',invalidPdf({page:'/UserUnit 100',version:'1.7'})],
     ['open-action',invalidPdf({catalog:'/OpenAction << /S /JavaScript /JS (void 0) >>'})],
     ['launch',invalidPdf({catalog:'/OpenAction << /S /Launch /F (synthetic.txt) >>'})],
     ['attachment',invalidPdf({catalog:'/Names << /EmbeddedFiles << /Names [] >> >>'})],
@@ -79,6 +89,11 @@ try{
     ['jbig2',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode'})],
     ['huge-page',invalidPdf({width:12000,height:160})]
   ];
+  // Valid composite page geometry: import acceptance only, not output verification.
+  await page.locator('#answers').setInputFiles(file('composite-geometry.pdf','application/pdf',invalidPdf({page:'/CropBox [10 20 180 140] /Rotate 90 /UserUnit 2',version:'1.7'})));
+  await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('答案を取り込みました')&&!document.querySelector('#answers').disabled);
+  assert.equal(await page.locator('#student-list tr').count(),1);
+  assert.match(await page.locator('#student-list tr').first().innerText(),/composite-geometry\.pdf/);
   await page.locator('#answers').setInputFiles(file('baseline.pdf','application/pdf',invalidPdf()));
   await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('答案を取り込みました')&&!document.querySelector('#answers').disabled);
   for(const [name,b] of cases){

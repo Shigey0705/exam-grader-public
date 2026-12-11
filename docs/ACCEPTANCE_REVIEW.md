@@ -35,3 +35,18 @@ qpdf JSON v2仕様 https://qpdf.readthedocs.io/en/stable/json.html に基づき�
 - R3: 依存脆弱性の公開情報照合と負荷/取消の追加検証、R4: 埋込日本語・ICC・複合座標の実PDF検証を残す。未検証は合格扱いしない。
 - R5/R6: 学校規定で許されたWindows PCで固定依存・ハッシュを確認したローカルpreview生成を候補とする。公開GitHub成果物、実生徒データ、有料手段は使わない。学校PCがNode等を許可しなければ実機検証は保留。実機取得・操作・保存先と独立レビューをまとめて承認判断する。まだ実機用HTMLは生成・配布していない。
 全R OPEN、LOCKED。今回Actionsの起動・自動再試行なし。
+
+
+## 2026-12-12 一括受入準備（基準 362b38d3e848210fa2e513297c6b8567600047a7）
+- R1: 既存台帳の固定上流14 AFMのComment Copyright/Noticeを照合し、MustRead.html原文の転記、Unicode 2マッピングの著作権/許諾通知、Win1252出所を licenses/standard-fonts-data-notices.txt に収録。spike/previewの既存通知欄へ追加。上流での変換を明記。HTMLハッシュは変化する。原文のバイト完全性・元MIT全文・Win1252個別許諾・Liberation対応ソース実物・実圧縮原本再生成比較・PDF.js外部6ソース・JSZip縮小再現性・独立レビューは未完了。
+- R2: PR #15のverify-a4.pyによる全120出力の独立qpdf JSON検査は次回の承認済み統合監査で確認する。実PDF未実行。
+- R3: 公開アドバイザリの限定照合。pdfjs-dist 6.5.438は[CVE-2024-4367](https://github.com/advisories/GHSA-wgrm-67xf-hhpq)（修正4.2.67）と[CVE-2026-16633](https://github.com/advisories/GHSA-hq66-cqwq-w95j)（対象5.6.83以上6.2.108未満）の対象外。JSZip 3.10.1は[CVE-2021-23413](https://github.com/advisories/GHSA-jg8v-48h5-wgxg)（3系修正3.7.0）と[CVE-2022-48285](https://github.com/advisories/GHSA-36fh-84j7-cv5h)（修正3.8.0）の対象外。全依存関係、候補9件、内包未分類コードの評価は未完了。悪意ある圧縮・取消・メモリ時間限界も残る。isEvalSupported/enableScriptingはfalse、CSPはconnect-src noneの既存構成を維持。
+- R3/R4: 非PDF、241小ページ、大きなUserUnitの拒否を既存の答案維持確認ループに追加。CropBox/Rotate/UserUnitの複合座標の正常取込試験を追加。新規ブラウザ試験は未実行。複合座標の実出力・埋込日本語・ICCは未検証。アプリ本体の入力上限・採点ロジック・workflowは変更しない。
+- R5/R6: 下記ローカル取得と実機手順を提案。学校許可・取得方法の別途承認後に実施する。独立レビュー未実施。
+- この変更では固定原典の取得済みBlob識別子と置換アンカーを確認した。Node 22.16.0のローカル環境はあるが外部GitHub通信不可、qpdfなし。単体、実ビルド、ブラウザ、Actionsは未実行。全R OPEN、LOCKED。正式配布・実データ・Codex・有料登録・Actions起動なし。
+
+### R5/R6 実機確認の一括手順（実施前に学校許可と取得経路の承認が必要）
+1. 学校許可済みのWindows環境（Node 22以上、npm、bash/tar）で承認済みmain SHAのソースを取得。ネットと依存取得は許可済みの準備環境に限定。環境不足なら無断導入せず停止。
+2. リポジトリルートで `root=$(mktemp -d)`、`bash scripts/prepare-pdf-spike.sh "$root"`、`node scripts/license-candidates.mjs "$root"`、`node scripts/pdf-spike-build.mjs "$root" preview`、`node scripts/audit-bundle.mjs "$root"` を順に実行（成功時のみ次へ）。`sha256sum dist/index.html` を同じSHAの承認済み統合監査と照合。不一致・失敗は停止し自動再試行しない。ローカル限定の一時preview生成・使用は別途承認。公開Artifacts、Releases、Pages、クラウド、メールへ未承認HTMLを保存しない。
+3. ネット切断後、学校許可済みEdge/Chromeでfile://から開いて内蔵架空デモを操作。OS/ブラウザ版、本人確認の一致・不一致・欠席、位置補正、採点・取消、PDF/CSV/ZIP出力、再起動JSON/ZIP復元、保存先を確認。120人負荷は既存架空fixtureで別途測定。iPad/iPhoneは学校許可済み非公開ローカル移送経路が確認できる場合のみタッチ、保存、復元を確認。未実施は合格扱いしない。
+4. 学校管理者に保存先・アクセス制限・同期禁止/許可・規定を確認。平文JSON/ZIPで暗号化と自動保存なし。名簿と答案の手動照合を必須とする。検証終了後、生成物・一時依存・架空出力を規定に従い削除。実データ不使用。独立レビューとユーザーの各R明示承認まで全R OPEN。
