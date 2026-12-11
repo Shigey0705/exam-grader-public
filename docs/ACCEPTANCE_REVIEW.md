@@ -50,3 +50,14 @@ qpdf JSON v2仕様 https://qpdf.readthedocs.io/en/stable/json.html に基づき�
 2. リポジトリルートで `root=$(mktemp -d)`、`bash scripts/prepare-pdf-spike.sh "$root"`、`node scripts/license-candidates.mjs "$root"`、`node scripts/pdf-spike-build.mjs "$root" preview`、`node scripts/audit-bundle.mjs "$root"` を順に実行（成功時のみ次へ）。`sha256sum dist/index.html` を同じSHAの承認済み統合監査と照合。不一致・失敗は停止し自動再試行しない。ローカル限定の一時preview生成・使用は別途承認。公開Artifacts、Releases、Pages、クラウド、メールへ未承認HTMLを保存しない。
 3. ネット切断後、学校許可済みEdge/Chromeでfile://から開いて内蔵架空デモを操作。OS/ブラウザ版、本人確認の一致・不一致・欠席、位置補正、採点・取消、PDF/CSV/ZIP出力、再起動JSON/ZIP復元、保存先を確認。120人負荷は既存架空fixtureで別途測定。iPad/iPhoneは学校許可済み非公開ローカル移送経路が確認できる場合のみタッチ、保存、復元を確認。未実施は合格扱いしない。
 4. 学校管理者に保存先・アクセス制限・同期禁止/許可・規定を確認。平文JSON/ZIPで暗号化と自動保存なし。名簿と答案の手動照合を必須とする。検証終了後、生成物・一時依存・架空出力を規定に従い削除。実データ不使用。独立レビューとユーザーの各R明示承認まで全R OPEN。
+
+
+## 2026-12-12 PR #16後の統合監査と次の受入
+[run 48814149125](https://github.com/Shigey0705/exam-grader-public/actions/runs/48814149125) 対象 a3e63476e7c2ca7c90adcb335057fb62cef41ddc、所有者の初回手動実行、両ジョブ全ステップsuccess。259/259単体、185/185上流資産、固定候補9種、pdf-lib 53/53、JSZip非縮小19/19、圧縮15/15・目印14/14、HTML SHA-256 da1b719a85d47c3859e9a63425234d9605517911e873c6c8c4062c2eca3ef5c7、PDF/ブラウザ、追加拒否3件・複合座標取込、120人負荷およびPR #15の独立qpdf JSON構造検査、削除成功。Artifacts/Releases 0。詳細ログは規定どおり削除されたため個別実行時間・メモリ値は未取得。checkout Node20廃止警告あり。全R OPEN、LOCKED。
+
+- R1: 元afmのMIT全文を著作者公開ページの条項と固定READMEの年・著作者表記から補完。既存監査で補足フォント通知の実HTML内存在・SHA-256棚卸しを追加（新規監査機構ではない）。[Unicodeマッピングディレクトリ](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/)は[Unicode Terms of Use](https://www.unicode.org/copyright.html)を適用と明示し、一般データにUnicode License v3が適用される旨を確認。ただしCP1252のMicrosoft由来データについて個別権利の適用・原文保持の独立判断は未完了。Liberation 1.07.4のSFD対応ソース実物、PDF.js外部ソース、JSZip縮小再現、圧縮原本の再生成比較も未完了。通知変更によりHTMLハッシュが変化する。
+- R2: 120件の独立qpdf JSON検査の実PDF統合実行成功。検出範囲に限る証拠であり未知の危険要素や独立レビューを省略しない。
+- R3: 固定9候補名（standard-fonts, upng, pako 3版, tslib, lie, immediate, setimmediate）とpdf-libを公開アドバイザリ検索で追加調査。今回の検索範囲でそれら固定版への新たな確定該当GHSAは特定できなかったが、網羅的DB照合ではない。[pdf-lib issue #1773](https://github.com/Hopding/pdf-lib/issues/1773)に文字列処理のReDoS報告がある。[GHSA-vrqm-gvq7-rrwh](https://github.com/advisories/GHSA-vrqm-gvq7-rrwh)は別パッケージ@pdfme/pdf-libのFlateDecodeメモリ枯渇報告で、当該固定pdf-libへの同一性は未確認。入力容量制限だけでは解凍後の上限を保証しない。PDF.js・pdf-lib両方の解析時間/メモリ上限、最悪時の取消・停止の実証は残る。実アプリコード変更なし。
+- R4: 既存app-browserに、CropBox非ゼロ・Rotate 90・UserUnit 2の実採点PDF出力、およびCIのNoto CJKでChromeが生成する架空日本語2ページPDFの採点出力を追加。既存アプリの範囲外画素・得点照合を維持し、qpdf --check、Popplerの埋込フォント・Unicode文字抽出を検査する。ICCの正常出力、独立画素照合の複合座標拡張は残る。これらの新規テストは未実行であり、失敗時は停止。フォントファイルやPDF/HTML生成物をコミットしない。
+- R5/R6: 前節のローカル限定実機手順を維持。実機と学校規定は所有者・学校管理者が確認するまで未検証。独立レビューと全R承認は別途必要。追加PRを管理機構のためだけに作成しない。
+今回の修正は既存テスト・通知・監査の限定拡張のみ。置換アンカーを確認したが、Node構文・単体・ブラウザ・実ビルドは未実行。main直接変更、Actions起動、ロック解除、正式配布、実生徒データ、有料登録、Codexなし。

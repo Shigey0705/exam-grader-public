@@ -5,17 +5,17 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 const {chromium}=await import(pathToFileURL(resolve(process.argv[2],'playwright-core/index.mjs')));
 // ASCII-only synthetic fixture; no real names or student data.
-function fixture(n,{rotation=0,annotation=false,tail=''}={}){
+function fixture(n,{rotation=0,annotation=false,tail='',crop=null,userUnit=1}={}){
   const objects=['<< /Type /Catalog /Pages 2 0 R >>',''];
   const kids=[];
   for(let i=0;i<n;i++){
     const page=objects.length+1,stream=page+1;kids.push(page+' 0 R');
-    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Rotate '+rotation+' /Resources << >> /Contents '+stream+' 0 R'+(annotation?' /Annots [<< /Type /Annot /Subtype /Link /Rect [10 10 20 20] /A << /S /URI /URI (https://example.invalid/) >> >>]':'')+' >>');
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Rotate '+rotation+(crop?' /CropBox ['+crop.join(' ')+']':'')+(userUnit!==1?' /UserUnit '+userUnit:'')+' /Resources << >> /Contents '+stream+' 0 R'+(annotation?' /Annots [<< /Type /Annot /Subtype /Link /Rect [10 10 20 20] /A << /S /URI /URI (https://example.invalid/) >> >>]':'')+' >>');
     const s='0 0 0 rg 20 30 50 50 re f'+(i%3===0?' 80 140 10 6 re f':'')+(i%3===1?' 100 70 10 10 re f':'')+tail;
     objects.push('<< /Length '+s.length+' >>\nstream\n'+s+'\nendstream');
   }
   objects[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>';
-  let pdf='%PDF-1.4\n';const offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}
+  let pdf='%PDF-'+(userUnit!==1?'1.7':'1.4')+'\n';const offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}
   const x=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n';for(const o of offsets.slice(1))pdf+=String(o).padStart(10,'0')+' 00000 n \n';
   pdf+='trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';
   return Buffer.from(pdf);
@@ -425,13 +425,18 @@ try{
   // Additional export checks: rotation and active content fail-closed.
   async function singleCase(options,expectOutsideDifference=false){
     await page.locator('#tab-import').click();await page.locator('#pages-per').fill('2');
-    await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:fixture(2,options)}],options.annotation?'取り込み失敗':'答案を取り込みました');
+    await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:options.buffer||fixture(2,options)}],options.annotation?'取り込み失敗':'答案を取り込みました');
     if(options.annotation){assert.match(await page.locator('#import-status').innerText(),/危険なPDF要素|注釈/);return;}
     await page.locator('#student-list input').first().fill('0099');
     await page.locator('#tab-setup').click();
     const c=structuredClone(t2);
-    for(const r of Object.values(c.regions))r.rotation=options.rotation||0;
-    for(const q of c.questions)for(const k of ['answer','mark'])q.regions[k].rotation=options.rotation||0;
+    function applyGeometry(r){
+      r.rotation=options.rotation||0;
+      if(options.crop)r.view=[...options.crop];
+      if(options.userUnit)r.userUnit=options.userUnit;
+    }
+    for(const r of Object.values(c.regions))applyGeometry(r);
+    for(const q of c.questions)for(const k of ['answer','mark'])applyGeometry(q.regions[k]);
     await loadTemplate(Buffer.from(JSON.stringify(c)),'読み込みました');
     await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
     await page.locator('#tab-grade').click();
@@ -456,12 +461,42 @@ try{
       assert.equal(await page.locator('#title-error').isVisible(),true);
       assert.equal(downloaded,false);page.off('download',listen);
     }else{
-      const bytes=readFileSync(await exportDownload('#export-pdf','student-001-0099.pdf'));
+      const path=await exportDownload('#export-pdf','student-001-0099.pdf');
+      const bytes=readFileSync(path);
       assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+      if(options.independent){
+        execFileSync('qpdf',['--check',path],{timeout:15000});
+        if(options.japanese){
+          const text=execFileSync('pdftotext',[path,'-'],{encoding:'utf8',timeout:15000}).replace(/\s/g,'');
+          assert.equal((text.match(/物理/g)||[]).length,2,'Japanese text must survive both pages');
+          const fonts=execFileSync('pdffonts',[path],{encoding:'utf8',timeout:15000});
+          assert.ok(fonts.split('\n').some(l=>/NotoSansCJK/i.test(l)&&/\byes\s+(yes|no)\s+yes\s+\d+\s+\d+\s*$/.test(l)),'embedded Japanese Unicode font required in output');
+        }
+      }
     }
     page.once('dialog',d=>d.accept());await page.locator('#score-reset').click();
   }
   await singleCase({rotation:90,tail:' 5 115 m 115 115 l'});
+  await singleCase({rotation:90,crop:[1,1,199,159],userUnit:2,independent:true});
+  // Chrome creates a synthetic two-page PDF using CI-only Noto CJK; no source font is distributed.
+  const printPage=await context.newPage();
+  let japanesePdf;
+  try{
+    await printPage.setContent('<!doctype html><meta charset="utf-8"><style>@page{size:200pt 160pt;margin:0}body{margin:0}section{box-sizing:border-box;width:200pt;height:160pt;padding:60pt 0 0 20pt;font:14pt "Noto Sans CJK JP";break-after:page}section:last-child{break-after:auto}</style><section lang="ja">物理</section><section lang="ja">物理</section>');
+    await printPage.evaluate(()=>document.fonts.ready.then(()=>true));
+    japanesePdf=await printPage.pdf({preferCSSPageSize:true,printBackground:true,tagged:false,outline:false});
+  }finally{await printPage.close();}
+  const sourceText=execFileSync('pdftotext',['-','-'],{input:japanesePdf,encoding:'utf8',timeout:15000}).replace(/\s/g,'');
+  assert.equal((sourceText.match(/物理/g)||[]).length,2,'source Japanese fixture text');
+  const sourceFonts=execFileSync('pdffonts',['-'],{input:japanesePdf,encoding:'utf8',timeout:15000});
+  assert.ok(sourceFonts.split('\n').some(l=>/NotoSansCJK/i.test(l)&&/\byes\s+(yes|no)\s+yes\s+\d+\s+\d+\s*$/.test(l)),'source embedded Japanese font');
+  const jpGeometry=await page.evaluate(async bytes=>{
+    const doc=await globalThis.PDFLib.PDFDocument.load(Uint8Array.from(bytes),{updateMetadata:false});
+    return doc.getPages().map(p=>{const r=p.getCropBox();return [r.x,r.y,r.x+r.width,r.y+r.height];});
+  },Array.from(japanesePdf));
+  assert.equal(jpGeometry.length,2);
+  assert.deepEqual(jpGeometry[0],jpGeometry[1]);
+  await singleCase({buffer:japanesePdf,crop:jpGeometry[0],japanese:true,independent:true});
   await singleCase({tail:' 1 0 0 1 -55 0 cm q'},true);
   await singleCase({annotation:true});
   console.log('STEP 8 additional: rotated open path export, out-of-region changes refused, title bar error, active annotation refused: PASS');
