@@ -21,7 +21,7 @@ for(const dir of ['cmaps','standard_fonts']){
 }
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 for(const p of notices){const bytes=readFileSync(join(root,p));assert.ok(bytes.length>0&&html.includes(escape(bytes.toString('utf8'))),'missing or empty notice '+p);inventory.push({path:p,bytes:bytes.length,sha256:sha(bytes),notice:true});}
-const extraNotices=[['licenses/pdfjs-external-notices.txt','licenses/pdfjs-external-notices.txt'],['audit-candidate-notices.txt',join(root,'audit-candidate-notices.txt')]];
+const extraNotices=[['licenses/standard-fonts-data-notices.txt','licenses/standard-fonts-data-notices.txt'],['licenses/pdfjs-external-notices.txt','licenses/pdfjs-external-notices.txt'],['audit-candidate-notices.txt',join(root,'audit-candidate-notices.txt')]];
 for(const [path,file] of extraNotices){const bytes=readFileSync(file);assert.ok(bytes.length>0&&html.includes(escape(bytes.toString('utf8'))),'missing or empty supplemental notice '+path);inventory.push({path,bytes:bytes.length,sha256:sha(bytes),notice:true});}
 const upstreamAssets=verifyUpstreamAssets(root,inventory,readFileSync('licenses/pdfjs-assets.tsv','utf8'));
 console.log('UPSTREAM ASSET MATCH',JSON.stringify(upstreamAssets));
