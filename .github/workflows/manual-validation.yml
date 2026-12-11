@@ -61,17 +61,7 @@ jobs:
               echo "SYNTHETIC_SUITE $label FAIL exit=$rc"
               if [ "$label" = APP ]; then
                 # Only fixed allowlisted checkpoint tokens, never raw exception messages or log data.
-                grep -E '^SYNTHETIC_CASE (ROTATED|COMPOSITE|JAPANESE_SOURCE|JAPANESE|OUTSIDE|ANNOTATION) (BEGIN|IMPORT|TEMPLATE|GEOMETRY|GRADE|EXPORT|QPDF|TEXT|FONT|RESET|PASS)
-      - name: Synthetic workload and independent PDF verification
-        run: |
-          node scripts/validation-browser.mjs "$RUNNER_TEMP/pdf-spike" > "$RUNNER_TEMP/workload.log" 2>&1
-          echo "Synthetic workload and independent checks passed."
-      - name: Remove generated files and temporary test logs
-        if: always()
-        run: |
-          rm -rf -- dist "$RUNNER_TEMP/pdf-spike"
-          rm -f -- "$RUNNER_TEMP/"{license,spike-build,preview-build,audit,release-block,pdf-test,app-test,demo-test,workload}.log
- "$RUNNER_TEMP/$log" | tail -n 1 || true
+                grep -E '^SYNTHETIC_CASE (ROTATED|COMPOSITE|JAPANESE_SOURCE|JAPANESE|OUTSIDE|ANNOTATION) (BEGIN|IMPORT|TEMPLATE|GEOMETRY|GRADE|EXPORT|QPDF|TEXT|FONT|RESET|PASS)$' "$RUNNER_TEMP/$log" | tail -n 1 || true
               fi
               return "$rc"
             fi
