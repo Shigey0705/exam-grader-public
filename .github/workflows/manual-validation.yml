@@ -61,7 +61,7 @@ jobs:
               echo "SYNTHETIC_SUITE $label FAIL exit=$rc"
               if [ "$label" = APP ]; then
                 # Only fixed allowlisted checkpoint tokens, never raw exception messages or log data.
-                grep -E '^SYNTHETIC_CASE (ROTATED|COMPOSITE|JAPANESE_SOURCE|JAPANESE|OUTSIDE|ANNOTATION) (BEGIN|IMPORT|TEMPLATE|GEOMETRY|GRADE|EXPORT|QPDF|TEXT|FONT|RESET|PASS)$' "$RUNNER_TEMP/$log" | tail -n 1 || true
+                grep -E '^SYNTHETIC_CASE (ROTATED|COMPOSITE|JAPANESE_SOURCE|JAPANESE|OUTSIDE|ANNOTATION) (BEGIN|IMPORT|TEMPLATE|GEOMETRY|GRADE|EXPORT|QPDF|QPDF_SOURCE|QPDF_OUTPUT|QPDF_JSON|QPDF_TIMEOUT|QPDF_TOOL|QPDF_XREF|QPDF_STREAM|QPDF_PAGE|QPDF_FILE|QPDF_WARNING|QPDF_ERROR|QPDF_UNKNOWN|QPDF_STRUCTURE|TEXT|FONT|RESET|PASS)$' "$RUNNER_TEMP/$log" | tail -n 3 || true
               fi
               return "$rc"
             fi

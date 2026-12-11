@@ -69,3 +69,10 @@ qpdf JSON v2仕様 https://qpdf.readthedocs.io/en/stable/json.html に基づき�
 - app-browser: import/templateの成功表示を先に待つと古い成功表示を拾えるため、操作完了後に期待表示を再確認。複合/日本語等の形状照合は成功/失敗いずれも終端として待ち、失敗を明示assert。テストの要求・日本語/複合座標の実出力・qpdf/Poppler検査・範囲外画素検査は削除しない。アプリ本体は未変更。
 - manual-validation: 固定の3スイート名・終了コード・APPの最後の固定チェックポイントのみ出力。allowlist完全一致grepとtailのみ。生ログ、例外本文、ファイル内容、スクリーンショット、PDF/HTML、秘密、実データを出力しない。失敗コードを保持、後続試験を実行しない、既存always削除を維持。手動/所有者/main/初回/読取専用/無料/5・10分制限は維持。正式配布用workflowは未変更。
 今回の修正はテストの競合と診断不足への限定対応。複合座標または日本語の実出力問題の根治を保証しない。新規CI・アプリ全体は未実行。全R OPEN、LOCKED。追加課金、Codex、Actions起動、自動再試行、正式配布、実生徒データなし。
+
+
+## 2026-12-12 PR #18後のqpdf失敗の切り分け
+[run 48818222488](https://github.com/Shigey0705/exam-grader-public/actions/runs/48818222488) main 859e412e72bfe99be20da1c74db4c0b1944a8273、PDF PASS、APP FAIL exit=1、最終固定地点 COMPOSITE QPDF。採点済みPDFダウンロード・ヘッダー確認まで成功。qpdf自体の終了値/警告は未取得。120人検査skip、削除成功。
+- [qpdf CLI仕様](https://qpdf.readthedocs.io/en/stable/cli.html)ではcheckはエラー2、警告3、成功0。Node終了値1だけではqpdfの警告・構造異常・起動失敗を区別できない。元fixtureを手元で同じコードから生成、pypdf strict読込とPoppler pdfinfoで2ページ・CropBox [1,1,199,159]・回転90・UserUnit 2 (pypdf)・PDF1.7を確認。元PDFのqpdf適合や採点後PDFの構造適合を証明するものではない。ローカルqpdf/固定npm依存未取得（外部名前解決不可）につき再現不能。根本原因は未確定、実アプリの推測修正は行わない。
+- 既存回帰に、元PDFのqpdf検査、検査用一時ファイルへダウンロード済みバイトをそのまま保存・再読込照合、出力の厳密なqpdf --check、qpdf JSON v2と既存独立構造検査の追加を行う。警告もエラーとして拒否、変換/修復/再試行なし、元データ不変更。固定の工程・分類のみ直近3件を許可ログに表示。stderrやPDF/JSON、生ログは出力しない。一時ファイルはfinally削除。既存アプリ/公開管理/ライセンス/全テストの要件維持。
+- 新規ヘルパーとモック単体14件はローカルNodeで成功。ブラウザ本体はV8でimport除外・asyncラップの構文確認のみ。実qpdf・統合CI未実施。R1〜R6 OPEN、LOCKED。次回失敗時は固定分類から調査し停止。
