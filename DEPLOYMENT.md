@@ -10,3 +10,5 @@
 - 手動検証の結果はmainのコミットに対応する。将来のPRのHead SHAのCIとは区別する。タイムアウトした場合は合格と扱わない。
 
 - STEP 5-4: release/control.json は LOCKED 固定、公開許可関数は無条件拒否。承認情報は形式のみ検査する。詳細は docs/RELEASE_MANAGEMENT.md。公開用ワークフロー・書き込み権限はまだ導入しない。
+
+- PR #4: バージョン候補、メモリ内のLOCKED_CANDIDATE manifestとSHA256SUMSの生成・照合を追加。実在するGitHubタグ・リリース・検証結果の照合と正式manifestは後続工程。公開処理は依然無条件拒否。
