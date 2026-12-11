@@ -46,6 +46,7 @@ jobs:
             exit 1
           fi
           grep -q 'Formal release blocked' "$RUNNER_TEMP/release-block.log"
+          node scripts/audit-summary.mjs
           sha256sum dist/index.html
           echo "Build and inventory checks passed; R1 remains OPEN."
       - name: PDF and browser regression
