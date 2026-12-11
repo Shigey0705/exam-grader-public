@@ -1,0 +1,32 @@
+name: Locked release preflight
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_locked_simulation:
+        description: Confirm simulation only; publication remains locked
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: locked-release-preflight
+  cancel-in-progress: false
+jobs:
+  locked-preflight:
+    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require explicit simulation confirmation
+        env:
+          CONFIRM_LOCKED_SIMULATION: ${{ inputs.confirm_locked_simulation }}
+        run: test "$CONFIRM_LOCKED_SIMULATION" = true
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify locked workflow and management tests
+        run: |
+          node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
+          node --test tests/release-*.test.mjs
+          echo 'Simulation checks passed; publication remains LOCKED.'
