@@ -42,3 +42,12 @@ PDF.js追加通知7件（qcms 2、Brotli 1、JBIG2 2、OpenJPEG 2）について
 - 新規17件の架空データ単体テストをローカルNode.js 22.16.0で合格。既存189件の再実行・実パッケージ照合・GitHub CIは未実施。次回は合計206件の単体、185件実物照合、安全要約、HTML SHA-256、ブラウザ・120人負荷を確認。Actionsは別途明示承認後に新規手動起動1回のみ。
 - Liberationの上流[1.7系README](https://github.com/liberationfonts/liberation-1.7-fonts) は1.07.4のTTF配布物とSFDソースtarballを別々に案内する。[Debianソースパッケージ](https://packages.debian.org/bullseye/sparc/fonts-liberation) にも1.07.4のorig.tar.gz候補がある。これらは取得元候補であり、原本を取得・ハッシュ照合・展開・ビルド確認したわけではない。
 - [GPL v2 第3節](https://opensource.org/license/gpl-2.0) を踏まえ、保守的な案として対応ソース（SFD、ビルドスクリプト、原文通知、必要な変更情報）を確定し、正式HTMLと同じReleasesから無償で取得できるようにする。上流リンクだけへの依存を避ける。実際に同梱するTTF4件との対応関係、例外適用範囲、必要な提供内容、学校の配布権限、独立レビューは未確定。アプリ全体のライセンス変更やフォント置換は行わない。ソースアーカイブ取得・保管・公開も今回は行わない。
+
+## PR #9 統合監査実績（2026-12-11）
+[Actions 48787266359](https://github.com/Shigey0705/exam-grader-public/actions/runs/48787266359)、対象 d4ed11ba4a46d02a4e9cb896a648eeb45fe8e1b2、所有者の初回手動起動。両ジョブ全ステップ成功、単体206/206、上流185/185（CMap168・フォント14・通知3）、ブラウザ回帰・架空120人負荷・独立PDF検証・削除成功、Artifacts/Releases 0、Contents/Metadata read。HTML SHA-256 3d9e92a799c388dc10e707f471ebef0d92f7be7c89f95b1cfa4d9e553d9d7eb1 は前回と一致。checkoutの既知の廃止警告あり。
+- 安全要約: 9候補全て原文通知あり（tslib 2件、他各1件、計10件）。pdf-libの候補ソース比較は standard-fonts 3/3、upng 1/1、pako 1.0.10 32/32、pako 1.0.11 16/16、tslib 1/1、計53/53。これは比較対象の一致であり、すべての内部ソース・フォントデータのライセンス確定ではない。
+- PDF.jsのmapは71/135 sources、外部候補0/6。pdf-libは179 sources、外部候補53。JSZip縮小版はmapなし、上流タグBlob一致。JSZip候補4種はsourceMatches対象外（比較0件）で、個別同梱コードの証明は未完了。
+## PR #10 候補tarballの固定SHA-256
+- 上記実行の R1_SAFE_SUMMARY に記録された9候補のtarball SHA-256を audit-candidate-pins.mjs に固定。取得後、既存の上流lock SRI及びnpmメタデータのSHA-512検証に加え、tar一覧取得前に実バイトのSHA-256を検査し不一致を拒否する。歴史的SHA-1固定値のみの3候補にも強い観測済みSHA-256を追加する。ただしこれは監査実行に基づく再取得時の固定値であり、独立した上流署名・ハッシュの代替ではない。
+- 新規17件のローカルNode.js v22.16.0テストは全件合格（固定値・改変・未知候補・異常入力の拒否）。実tarballによる新しい検査の実行、既存206件の再実行、GitHub CIは未実施。次回予定223件。HTMLビルド・固定バージョン・通知生成・ワークフロー・公開ロック・全Rゲートは変更しない。
+- JSZip v3.10.1の [非縮小dist/jszip.js](https://github.com/Stuk/jszip/blob/v3.10.1/dist/jszip.js)（blob 60fbb41a69199bb15368a5e6f78110b828ad99af）を取得。pako、lie、immediate、setimmediateの参照とreadable-streamのブラウザ向け参照を確認。非縮小版の構造証拠であって縮小版の個別バイト照合ではない。候補原本とモジュールの対応・縮小版との同等性、全PDF.js外部ソース分類、pdf-lib内包フォント、Liberation対応ソースの実物・提供条件、独立レビューが残る。R1はOPEN。
