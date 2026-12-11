@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {summarizeModules} from './audit-jszip-modules.mjs';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 const specs=['@pdf-lib/standard-fonts@1.0.0','@pdf-lib/upng@1.0.1','pako@1.0.10','pako@1.0.11','tslib@1.11.1','pako@1.0.5','lie@3.3.0','immediate@3.0.6','setimmediate@1.0.5'];
@@ -28,7 +29,8 @@ export function safeSummary(r){
     assert.ok(Array.isArray(m.sources)&&count(m.sources.length)&&m.count===m.sources.length&&Array.isArray(m.external)&&count(m.external.length)&&m.external.length<=m.sources.length);
     return {path,present:true,sourceCount:m.sources.length,externalCount:m.external.length};
   });
-  return {schemaVersion:1,status:'R1_OPEN',htmlSha256:r.htmlSha256,upstream:{matched:185,cmaps:168,fonts:14,notices:3},jszipTagMatch:true,candidates,maps};
+  const jszipModules=summarizeModules(p.jszipModules);
+  return {schemaVersion:2,status:'R1_OPEN',htmlSha256:r.htmlSha256,upstream:{matched:185,cmaps:168,fonts:14,notices:3},jszipTagMatch:true,jszipModules,candidates,maps};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   try{console.log('R1_SAFE_SUMMARY '+JSON.stringify(safeSummary(JSON.parse(readFileSync('dist/bundle-inventory.json','utf8')))));}

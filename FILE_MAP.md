@@ -31,3 +31,4 @@
 - licenses/pdfjs-assets.tsv / scripts/audit-upstream-assets.mjs / tests/audit-upstream-assets.test.mjs: 固定上流185資産・通知の照合
 - scripts/audit-summary.mjs / tests/audit-summary.test.mjs: R1監査の固定項目だけを公開ログへ要約
 - scripts/audit-candidate-pins.mjs / tests/audit-candidate-pins.test.mjs: 監査実行で取得した候補9種の固定SHA-256照合
+- scripts/audit-jszip-modules.mjs / tests/audit-jszip-modules.test.mjs: 固定JSZip非縮小版の静的構造・候補照合

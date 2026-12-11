@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {verifyCandidateTarball} from './audit-candidate-pins.mjs';
+import {compareModules,verifyTaggedJsZip} from './audit-jszip-modules.mjs';
 const root=process.argv[2];assert.ok(root);
 const dir=join(root,'license-candidates');mkdirSync(dir,{recursive:true});
 const pins=[
@@ -77,7 +78,13 @@ for(let i=0;i<map.sources.length;i++){
 const jszip=readFileSync(join(root,'jszip/dist/jszip.min.js'));
 const blob=createHash('sha1').update('blob '+jszip.length+'\0').update(jszip).digest('hex');
 const jszipTagMatch=blob==='ff4cfd5e8fdc49176c2d1d409afa897f40be01f4';
-const report={records,sourceMatches,jszipTagBlob:blob,jszipTagMatch,completeLicenseAudit:false};
+const unminified=readFileSync(join(root,'jszip/dist/jszip.js'));
+verifyTaggedJsZip(unminified);
+const jszipModules=compareModules(unminified.toString('utf8'),(spec,path)=>{
+  const loc=locations.get(spec);
+  return loc?.entries.has('package/'+path)?loc.read(path):null;
+});
+const report={records,sourceMatches,jszipTagBlob:blob,jszipTagMatch,jszipModules,completeLicenseAudit:false};
 writeFileSync(join(root,'license-candidates-report.json'),JSON.stringify(report,null,2)+'\n');
 writeFileSync(join(root,'audit-candidate-notices.txt'),notices.join('\n\n')+'\n');
 console.log('PDF-LIB MAP EXACT MATCHES',sourceMatches.filter(m=>m.exact).length,'/',sourceMatches.length);
