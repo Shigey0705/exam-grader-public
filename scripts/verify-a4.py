@@ -1,5 +1,7 @@
 """Independent Poppler/stdlib verification of synthetic output (CI only)."""
 import csv, io, json, pathlib, subprocess, sys, xml.etree.ElementTree as ET, zipfile
+from pdf_structure import check_structure, self_test
+self_test()
 root=pathlib.Path(sys.argv[1])
 expected=json.loads((root/"expected.json").read_text())
 qs=expected["template"]["questions"]
@@ -63,4 +65,5 @@ with zipfile.ZipFile(root/"graded.zip") as z:
         verify_text(pdf,s,row,regions)
         run("qpdf","--check",str(pdf))
         assert not run("pdfinfo","-js",str(pdf)).strip(),"JavaScript unexpectedly reported"
-print("Independent Poppler verification: 120/120 PDF identity, score text position, red regions and original pixels outside marks; 120/120 CSV records and ZIP CRC: PASS")
+        check_structure(run("qpdf","--json=2","--json-key=qpdf","--json-stream-data=none",str(pdf)))
+print("Independent Poppler verification: 120/120 PDF identity, score text position, red regions and original pixels outside marks; 120/120 CSV records, ZIP CRC and independent qpdf JSON structure checks: PASS")

@@ -23,3 +23,15 @@
 
 ## PR #14 統合監査の中断と対策
 [run 48799648823](https://github.com/Shigey0705/exam-grader-public/actions/runs/48799648823) は対象 63c1526fe92c60bb29bb673cb8a3195bc4093d45、所有者の初回手動起動。259/259単体、圧縮15/15リテラル・14/14著作権目印、185/185資産、53/53 pdf-lib候補、19/19 JSZip非縮小モジュール、HTML SHA-256一致を確認。offline-browserはcancelled、PDF・ブラウザ回帰は中断、120人負荷と独立PDF検査はskipped、削除はsuccess。依存取得39.5 MBに4分8秒かかり、5分上限に達したことが主因と判断する（ログは取消を報告、明示のタイムアウト理由は未取得）。ユーザー承認に基づき当該ジョブのみ10分へ延長する。foundationと公開拒否の模擬検証は5分のまま。起動条件、標準無料ランナー、権限、依存、各テスト・削除処理は変更しない。自動再試行禁止。新規統合監査は別承認・初回手動起動。全RはOPEN、LOCKED。
+
+## PR #14 統合監査の成功と残課題
+[run 48801476938](https://github.com/Shigey0705/exam-grader-public/actions/runs/48801476938) は対象 021de721a6a3aa9932b18def2553112f5dc6c0c2、所有者の初回手動起動、全ジョブ/全ステップsuccess。259/259、上流185/185、候補9種固定ハッシュ、pdf-lib 53/53、JSZip 19/19正規化一致、圧縮15/15・Notice目印14/14、HTML SHA-256 3d9e92a799c388dc10e707f471ebef0d92f7be7c89f95b1cfa4d9e553d9d7eb1、PDF/ブラウザ回帰、120人負荷、既存独立PDF検査、削除に合格。Artifacts/Releases 0、読み取り権限。Node20 checkout廃止警告あり。全R承認とは異なる。
+
+## PR #15 独立PDF構造検査（R2）
+qpdf JSON v2仕様 https://qpdf.readthedocs.io/en/stable/json.html に基づき、verify-a4.pyの既存Poppler、qpdf --check、pdfinfo -jsに加え、120人の架空出力にqpdf --json=2 --json-key=qpdf --json-stream-data=noneを使用する。pdf_structure.pyは全列挙オブジェクト・トレーラ・ストリーム辞書を独立検査し、既知アクション、添付、フォーム、非空注釈、暗号化、外部ストリーム、JPX/JBIG2等を保守的に拒否。直接の空注釈のみ許容。未知の構造、重複JSONキー、ルート不正、個数/深さ/バイト上限も拒否。PDFの全ての潜在的危険性を証明するものではない。ストリーム本文を検査しない。実行時アプリコード・HTML・依存・workflow不変。Python 3.13.5で架空JSON自己テスト64件を実行し合格。qpdfがローカルにないため実PDFとの統合検証は未実施。次回の承認済み統合監査で確認する。自己テストはverify-a4.py開始時に実行する。
+
+## 次の一括受入
+- R1: 実圧縮データの存在と目印は実証済み。Adobe/Unicode通知の完全な保持とWin1252許諾、Liberation対応ソース、PDF.js外部6ソース、JSZip縮小版再現性、独立レビューは未完了。
+- R3: 依存脆弱性の公開情報照合と負荷/取消の追加検証、R4: 埋込日本語・ICC・複合座標の実PDF検証を残す。未検証は合格扱いしない。
+- R5/R6: 学校規定で許されたWindows PCで固定依存・ハッシュを確認したローカルpreview生成を候補とする。公開GitHub成果物、実生徒データ、有料手段は使わない。学校PCがNode等を許可しなければ実機検証は保留。実機取得・操作・保存先と独立レビューをまとめて承認判断する。まだ実機用HTMLは生成・配布していない。
+全R OPEN、LOCKED。今回Actionsの起動・自動再試行なし。
