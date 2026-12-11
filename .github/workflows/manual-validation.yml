@@ -1,33 +1,61 @@
-name: Approved manual validation
+name: Approved integrated validation
 on:
-  workflow_dispatch:
+  pull_request:
+    types: [closed]
+    branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: approved-validation
+  group: approved-validation-${{ github.event.pull_request.merge_commit_sha }}
   cancel-in-progress: false
 jobs:
   foundation:
-    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.event.pull_request.merged_by.login == github.repository_owner && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 2
+      - name: Verify merged commit and locked policy
+        env:
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          [[ "$MERGED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$MERGED_SHA"
+          test "$(git rev-parse HEAD)" = "$MERGED_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$BASE_SHA"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {verifyLockedBytes} from "./scripts/release-preflight.mjs"; if(!verifyLockedBytes(readFileSync("release/control.json")))process.exit(1)'
       - name: Check runtime and unit tests
         run: |
           node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
           node --test tests/*.test.mjs
   offline-browser:
     needs: foundation
-    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged == true && github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.base.repo.full_name == github.repository && github.event.pull_request.head.repo.full_name == github.repository && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.event.pull_request.merged_by.login == github.repository_owner && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 2
+      - name: Verify merged commit and locked policy
+        env:
+          MERGED_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          [[ "$MERGED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$MERGED_SHA"
+          test "$(git rev-parse HEAD)" = "$MERGED_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$BASE_SHA"
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {verifyLockedBytes} from "./scripts/release-preflight.mjs"; if(!verifyLockedBytes(readFileSync("release/control.json")))process.exit(1)'
       - name: Prepare fixed dependencies and validation tools
         run: |
           node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
