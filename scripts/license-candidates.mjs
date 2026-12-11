@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
+import {verifyCandidateTarball} from './audit-candidate-pins.mjs';
 const root=process.argv[2];assert.ok(root);
 const dir=join(root,'license-candidates');mkdirSync(dir,{recursive:true});
 const pins=[
@@ -30,6 +31,7 @@ for(const [name,version,pin] of pins){
  const tar=join(where,m.filename),bytes=readFileSync(tar),alg=pin.split('-')[0];
  assert.equal(alg+'-'+createHash(alg).update(bytes).digest('base64'),pin,'upstream lock integrity mismatch '+spec);
  assert.equal('sha512-'+createHash('sha512').update(bytes).digest('base64'),m.integrity,'registry integrity mismatch '+spec);
+ verifyCandidateTarball(spec,bytes);
  const rawEntries=execFileSync('tar',['-tzf',tar],{encoding:'utf8',timeout:10000}).trimEnd().split('\n').filter(Boolean);
  const roots=new Set(),memberNames=new Map();
  for(const raw of rawEntries){
