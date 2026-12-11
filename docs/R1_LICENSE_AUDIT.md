@@ -67,3 +67,6 @@ docs/R1_FONT_DATA.mdに固定上流のAFM 14件・文字コード3件、原文�
 - 固定済みstandard-fonts tarballのes/libにある標準14フォントと文字コード1件の圧縮JSONを対象とする。正規base64、入力1MiB・展開2MiB上限、フォント識別、文字コード3群、es/lib一致を確認。pdf-lib.min.jsの引用符付き同一base64リテラルの有無とAdobe著作権Noticeの目印を検査する。候補欠落・リテラル未検出・通知目印欠落は未解決として数える。安全要約v3には件数のみ追加。
 - これはリテラル存在と通知目印の検査であり、全AFM原本からの変換再現、実行時利用、完全通知保持や再配布許諾の証明ではない。実npm検証・残りの既存テスト・GitHub CIは未実施。配布用HTMLの内容・ビルド・ワークフロー・固定依存・ロックを変更しない。
 - R1〜R6の既存証拠・不足・一括受入の条件はdocs/ACCEPTANCE_REVIEW.mdに整理。個別ゲート承認は引き続き必要。
+
+## PR #14 中断した統合監査のR1証拠
+[run 48799648823](https://github.com/Shigey0705/exam-grader-public/actions/runs/48799648823) の安全要約v3はfontData expected/found/embedded=15/15/15、fontNoticeMarkers=14、HTML SHA-256 3d9e92a799c388dc10e707f471ebef0d92f7be7c89f95b1cfa4d9e553d9d7eb1。固定候補9種、53/53ソース、19/19 JSZip、185/185資産も前回一致。単体259/259成功。依存取得遅延後、ブラウザ検証中に取消、120人負荷・独立PDF検査は未実施。実行全体を合格と扱わない。通知目印は完全な著作権表示保持や法的許諾を証明しない。R1 OPEN。詳細はdocs/ACCEPTANCE_REVIEW.md。
