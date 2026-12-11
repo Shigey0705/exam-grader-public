@@ -1,0 +1,23 @@
+# ファイルマップ
+- README.md / SPEC.md / AGENTS.md: 概要・仕様・開発規則
+- src/app.html / src/app.css: 画面・レイアウト・色・文言
+- src/app.js: 状態管理・画面遷移・PDF取り込み
+- src/roster.js: CSV/XLSX名簿・欠席設定・本人対応
+- src/pdf-input.js: ローカルPDF読込・描画
+- src/template.mjs / src/template-ui.js: 範囲・形状・テンプレート
+- src/question-view.js: 問題別採点表示・遅延描画
+- src/review.mjs / src/review-ui.js: 本人確認・補正・事前検査
+- src/grading.mjs / src/scorebook.mjs / src/score-ui.js: 採点・集計・取消・入力
+- src/export-data.mjs / src/pdf-export.js / src/export-ui.js: CSV・PDF・ZIP出力
+- src/backup-data.mjs / src/backup-ui.js: 保存・復元・ZIP検査
+- src/demo-ui.js: 内蔵架空データ
+- tests/*.test.mjs: 純粋関数の単体テスト
+- scripts/prepare-pdf-spike.sh / scripts/pdf-spike-build.mjs: 固定依存取得・単一HTML生成
+- scripts/license-candidates.mjs / scripts/audit-bundle.mjs: ライセンス・内包資産照合
+- scripts/app-browser.mjs / scripts/demo-browser.mjs / scripts/pdf-spike-browser.mjs: ブラウザ検証
+- scripts/validation-browser.mjs / scripts/verify-a4.py: 架空120人負荷・独立PDF検査
+- spikes/: PDF技術検証
+- docs/RELEASE_GATE.md: R1〜R6、docs/USER_GUIDE.md: 操作マニュアル
+- docs/BACKUP.md / EXPORT.md / QUESTION_VIEW.md / SCORING.md / TEMPLATE.md: 当時の機能設計記録
+- THIRD_PARTY_NOTICES.md / licenses/: 外部ライセンス通知
+- DEPLOYMENT.md: ビルド・保管・承認方針

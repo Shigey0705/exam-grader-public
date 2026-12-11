@@ -1,0 +1,576 @@
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const {chromium}=await import(pathToFileURL(resolve(process.argv[2],'playwright-core/index.mjs')));
+// ASCII-only synthetic fixture; no real names or student data.
+function fixture(n,{rotation=0,annotation=false,tail=''}={}){
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>',''];
+  const kids=[];
+  for(let i=0;i<n;i++){
+    const page=objects.length+1,stream=page+1;kids.push(page+' 0 R');
+    objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Rotate '+rotation+' /Resources << >> /Contents '+stream+' 0 R'+(annotation?' /Annots [<< /Type /Annot /Subtype /Link /Rect [10 10 20 20] /A << /S /URI /URI (https://example.invalid/) >> >>]':'')+' >>');
+    const s='0 0 0 rg 20 30 50 50 re f'+(i%3===0?' 80 140 10 6 re f':'')+(i%3===1?' 100 70 10 10 re f':'')+tail;
+    objects.push('<< /Length '+s.length+' >>\nstream\n'+s+'\nendstream');
+  }
+  objects[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+n+' >>';
+  let pdf='%PDF-1.4\n';const offsets=[0];for(const [i,obj] of objects.entries()){offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';}
+  const x=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n';for(const o of offsets.slice(1))pdf+=String(o).padStart(10,'0')+' 00000 n \n';
+  pdf+='trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+x+'\n%%EOF\n';
+  return Buffer.from(pdf);
+}
+const browser=await chromium.launch({channel:'chrome',headless:true});
+try{
+  const context=await browser.newContext({offline:true,viewport:{width:1280,height:800}});
+  const requests=[],errors=[];context.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url());});
+  await context.route(/^https?:\/\//,r=>r.abort());
+  const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
+  await page.goto(pathToFileURL(resolve('dist/index.html')).href);
+  await page.locator('#exam-name').fill('模擬考査');await page.locator('#subject').fill('物理');
+  assert.equal(await page.locator('#exam-heading').innerText(),'模擬考査');
+  await page.locator('#to-import').click();assert.equal(await page.locator('#answers').isDisabled(),true);
+  await page.locator('#tab-exam').click();await page.locator('#synthetic').check();await page.locator('#to-import').click();
+  await page.waitForFunction(()=>!document.querySelector('#answers').disabled);
+  const upload=async(id,files,expected)=>{
+    await page.locator(id).setInputFiles(files);
+    await page.waitForFunction(s=>document.querySelector('#import-status').textContent.includes(s),expected);
+    await page.waitForFunction(()=>!document.querySelector('#answers').disabled);
+  };
+  const pdf=(name,n)=>({name,mimeType:'application/pdf',buffer:fixture(n)});
+  await upload('#answers',[pdf('mock-a.pdf',2),pdf('mock-b.pdf',1)],'答案を取り込みました');
+  assert.equal(await page.locator('#student-list tr').count(),2);
+  assert.equal(await page.locator('#answer-summary').innerText(),'2 人分 / 3 ページ');
+  await page.locator('#student-list input').nth(0).fill('001');
+  await page.locator('#student-list input').nth(1).fill('001');
+  assert.equal(await page.locator('#student-list input').nth(1).getAttribute('aria-invalid'),'true');
+  await page.locator('#student-list input').nth(1).fill('002');
+  assert.equal(await page.locator('#student-list input').nth(0).getAttribute('aria-invalid'),'false');
+  await upload('#model',[pdf('mock-key.pdf',1)],'模範解答を取り込みました');
+  assert.equal(await page.locator('#student-list input').nth(0).inputValue(),'001');
+  await page.locator('#mode').selectOption('combined');await page.locator('#pages-per').fill('2');
+  await upload('#answers',[pdf('mock-invalid.pdf',3)],'取り込み失敗');
+  assert.equal(await page.locator('#student-list input').nth(0).inputValue(),'001');
+  await upload('#answers',[{name:'fake.pdf',mimeType:'application/pdf',buffer:Buffer.from('invalid')}],'取り込み失敗');
+  assert.equal(await page.locator('#student-list tr').count(),2);
+  await upload('#answers',[pdf('mock-combined.pdf',4)],'答案を取り込みました');
+  assert.equal(await page.locator('#answer-summary').innerText(),'2 人分 / 4 ページ');
+  assert.match(await page.locator('#student-list tr').nth(1).innerText(),/3–4/);
+  await page.getByText('ページ分割の手動修正',{exact:true}).click();
+  await page.locator('#split-plan').fill('2,3');await page.locator('#apply-split').click();
+  assert.match(await page.locator('#import-status').innerText(),/最後のページ/);
+  await page.locator('#split-plan').fill('1,4');page.once('dialog',d=>d.accept());await page.locator('#apply-split').click();
+  assert.match(await page.locator('#student-list tr').nth(1).innerText(),/2–4/);
+  await page.locator('#split-plan').fill('2,4');page.once('dialog',d=>d.accept());await page.locator('#apply-split').click();
+  assert.match(await page.locator('#student-list tr').nth(1).innerText(),/3–4/);
+  await upload('#answers',[pdf('mock-duplicate-a.pdf',4),pdf('mock-duplicate-b.pdf',4)],'取り込み失敗');
+  assert.match(await page.locator('#import-status').innerText(),/重複/);
+  await page.locator('#student-list input').nth(0).fill('0007');
+  await page.locator('#student-list input').nth(1).fill('0008');
+  await page.locator('#to-setup').click();await page.locator('#preview-doc').selectOption('m');await page.locator('#show-page').click();
+  await page.waitForFunction(()=>document.querySelector('#preview-status').textContent==='ページ 1 / 1');
+  const pixel=await page.locator('#pdf-preview').evaluate(c=>Array.from(c.getContext('2d').getImageData(40,130,1,1).data));
+  assert.ok(pixel[0]<30&&pixel[1]<30&&pixel[2]<30,'rendered fixture black area');
+  await page.locator('#preview-page').fill('2');await page.locator('#show-page').click();
+  assert.match(await page.locator('#preview-status').innerText(),/範囲外/);
+  // STEP 5: template creation with real pointer events, including a page in student 2.
+  await page.locator('#question-label').fill('問1');
+  await page.locator('#question-max').fill('5');
+  await page.locator('#question-criterion').selectOption('思考・判断・表現');
+  await page.locator('#question-rubric').fill('立式3点・計算2点');
+  await page.locator('#question-add').click();
+  assert.match(await page.locator('#template-summary').innerText(),/1 問 \/ 5 点/);
+  await page.locator('#question-label').fill('問2');await page.locator('#question-max').fill('3');
+  await page.locator('#question-add').click();
+  await page.locator('#question-up').click();
+  assert.equal(await page.locator('#question-select option').nth(1).innerText(),'問2（3点）');
+  await page.locator('#question-down').click();
+  page.once('dialog',d=>d.accept());await page.locator('#question-delete').click();
+  await page.locator('#question-select').selectOption('q-1');
+  assert.equal(await page.locator('#question-rubric').inputValue(),'立式3点・計算2点');
+  async function show(key,n){
+    await page.locator('#preview-doc').selectOption(key);await page.locator('#preview-page').fill(String(n));
+    await page.locator('#show-page').click();
+    await page.waitForFunction(n=>document.querySelector('#preview-status').textContent.startsWith('ページ '+n+' / '),n);
+    await page.waitForFunction(()=>!document.querySelector('#show-page').disabled);
+  }
+  async function drag(kind,x,y,X,Y,reverse=false,save=true){
+    await page.locator('#region-kind').selectOption(kind);
+    const c=page.locator('#pdf-preview');await c.scrollIntoViewIfNeeded();const b=await c.boundingBox();
+    const a={x:b.x+x*b.width,y:b.y+y*b.height},z={x:b.x+X*b.width,y:b.y+Y*b.height};
+    const p=reverse?z:a,q=reverse?a:z;
+    await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(q.x,q.y,{steps:4});await page.mouse.up();
+    if(save){await page.locator('#region-save').click();assert.match(await page.locator('#template-status').innerText(),/更新しました/);}
+    else assert.equal(await page.locator('#region-save').isDisabled(),true);
+  }
+  await show('a0',3);
+  await drag('studentId',.05,.05,.3,.15);
+  await drag('name',.35,.05,.65,.15,true);
+  await drag('total',.7,.05,.95,.2);
+  await show('a0',4);
+  await drag('answer',.1,.3,.7,.8,true);
+  await drag('mark',.75,.3,.95,.65);
+  await drag('model',.1,.2,.7,.8,false,false);
+  await show('m',1);
+  await drag('model',.1,.2,.8,.7);
+  assert.match(await page.locator('#template-summary').innerText(),/範囲 6 \/ 6/);
+  await page.locator('#template-check').click();
+  await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#template-save').click()]);
+  assert.equal(download.suggestedFilename(),'grading-template.json');
+  const data=readFileSync(await download.path()),t=JSON.parse(data);
+  assert.deepEqual(Object.keys(t).sort(),['questions','regions','schemaVersion']);
+  assert.equal(t.regions.name.page,1);assert.equal(t.questions[0].regions.answer.page,2);assert.equal(t.questions[0].regions.model.page,1);
+  assert.ok(t.questions[0].regions.answer.rect.every((v,i)=>Math.abs(v-[20,32,140,112][i])<1.5));
+  assert.equal(t.questions[0].max,5);assert.equal(t.questions[0].criterion,'思考・判断・表現');
+  async function loadTemplate(buffer,expected){
+    await page.locator('#template-load').setInputFiles({name:'template.json',mimeType:'application/json',buffer});
+    await page.waitForFunction(s=>document.querySelector('#template-status').textContent.includes(s),expected);
+    await page.waitForFunction(()=>!document.querySelector('#template-load').disabled);
+  }
+  await loadTemplate(Buffer.from(JSON.stringify({...t,schemaVersion:99})),'読み込み失敗');
+  assert.match(await page.locator('#template-verification').innerText(),/形状照合済み/);
+  const bad=structuredClone(t);bad.questions[0].regions.answer.rotation=90;
+  await loadTemplate(Buffer.from(JSON.stringify(bad)),'読み込みました');
+  await page.locator('#template-check').click();
+  await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合失敗'));
+  await loadTemplate(data,'読み込みました');
+  await page.locator('#template-check').click();
+  await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  console.log('STEP 5 browser: metadata, ordering, 6 region drag, reverse drag, student-relative pages, wrong source refusal, geometry match/mismatch, JSON download/import, invalid schema retention: PASS');
+  // STEP 6: distinct pixels verify student-relative page mapping and question changes.
+  const t2=structuredClone(t),q2=structuredClone(t.questions[0]);
+  q2.id='q-2';q2.label='問2';q2.max=3;q2.criterion='知識・技能';q2.rubric='計算3点';
+  q2.regions.answer.page=1;q2.regions.answer.rect=[95,65,115,85];q2.regions.mark.page=1;
+  q2.regions.model.rect=[20,30,70,80];t2.questions.push(q2);
+  await loadTemplate(Buffer.from(JSON.stringify(t2)),'読み込みました');
+  await page.locator('#tab-grade').click();
+  assert.equal(await page.locator('#grade-content').isHidden(),true);
+  await page.locator('#tab-setup').click();await page.locator('#template-check').click();
+  await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  await page.locator('#tab-grade').click();assert.equal(await page.locator('#grade-list tr').count(),2);assert.match(await page.locator('#grade-list tr').first().innerText(),/0007/);
+  async function ready(selector){
+    await page.waitForFunction(s=>document.querySelector(s)?.dataset.renderState==='ready',selector);
+  }
+  async function blackAt(selector,x,y,region){
+    return page.locator(selector+' canvas').evaluate((c,{x,y,region})=>{
+      const [a,b,A,B]=region.rect;
+      const p=c.getContext('2d').getImageData(Math.floor((x-a)/(A-a)*c.width),Math.floor((B-y)/(B-b)*c.height),1,1).data;
+      return p[0]<50&&p[1]<50&&p[2]<50&&p[3]>200;
+    },{x,y,region});
+  }
+  const scoreRow=i=>page.locator('#grade-list tr[data-student-index="'+i+'"]');
+  const crop=(i,label)=>`#grade-list tr[data-student-index="${i}"] .crop-slot:has(canvas[aria-label="${label} ${i+1}"])`;
+  const answer=i=>crop(i,'解答欄');
+  const name=i=>crop(i,'氏名欄');
+  const startScoring=async()=>{
+    if(!await page.locator('#grade-start').isVisible())return;
+    for(const box of await page.locator('#grade-list .review-check input').all()){
+      if(!await box.isChecked()){await box.scrollIntoViewIfNeeded();await box.check();}
+    }
+    await page.locator('#grade-start').click();
+  };
+  const enterScoring=async()=>{await page.locator('#tab-grade').click();await startScoring();};
+  assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
+  assert.equal(await page.locator('#grade-question').isHidden(),true);
+  assert.equal(await page.locator(answer(0)).count(),0);
+  assert.equal(await page.locator('#grade-model-image .crop-slot').count(),0);
+  await ready(name(0));await ready(name(1));await ready(crop(0,'学籍番号欄'));
+  assert.equal(await blackAt(name(0),85,143,t.regions.name),true);
+  assert.equal(await blackAt(name(1),85,143,t.regions.name),false);
+  assert.equal(await page.locator('#grade-start').isDisabled(),true);
+  await startScoring();
+  assert.equal(await page.locator('#grade-review-actions').isHidden(),true);
+  await ready('#grade-model-image .crop-slot');await ready(answer(0));await ready(answer(1));
+  assert.equal(await blackAt(answer(0),105,75,t.questions[0].regions.answer),true);
+  assert.equal(await blackAt(answer(1),105,75,t.questions[0].regions.answer),false);
+  assert.equal(await blackAt('#grade-model-image .crop-slot',45,55,t.questions[0].regions.model),true);
+  await page.locator('#grade-next').click();await ready(answer(0));
+  assert.match(await page.locator('#grade-meta').innerText(),/問2.*3点/);
+  assert.equal(await blackAt(answer(0),105,75,q2.regions.answer),false);
+  await page.locator('#grade-prev').click();await ready(answer(0));
+  assert.equal(await blackAt(answer(0),105,75,t.questions[0].regions.answer),true);
+  await page.locator('#grade-hide-name').check();assert.equal(await page.locator(name(0)).isHidden(),true);
+  await page.locator('#grade-hide-name').uncheck();
+  // STEP 7: score controls require the complete roster and rendered images.
+  const confirmRow=async i=>{await page.getByRole('checkbox',{name:'本人照合 '+(i+1),exact:true}).check();};
+  const full=(i,n)=>scoreRow(i).getByRole('button',{name:'○ '+n,exact:true});
+  const zero=i=>scoreRow(i).getByRole('button',{name:'× 0',exact:true});
+  const partial=i=>scoreRow(i).getByRole('button',{name:'△ 登録',exact:true});
+  const mark=i=>scoreRow(i).locator('.score-mark');
+  await page.locator('#tab-import').click();
+  await page.locator('#student-list input').nth(1).fill('0007');
+  await page.locator('#tab-grade').click();
+  assert.equal(await page.locator('#grade-start').isDisabled(),true);
+  await page.locator('#tab-import').click();
+  await page.locator('#student-list input').nth(1).fill('0008');
+  await page.locator('#student-list textarea').nth(0).fill('架空,名');
+  await page.getByText('答案ごとの位置補正',{exact:true}).click();
+  await page.locator('#adjust-student').selectOption('1');await page.locator('#adjust-x').fill('2');await page.locator('#adjust-y').fill('1');
+  await page.locator('#apply-adjust').click();
+  assert.match(await page.locator('#student-list tr').nth(1).innerText(),/補正 2, 1/);
+  await page.locator('#tab-setup').click();await page.locator('#template-check').click();
+  await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  await page.locator('#tab-grade').click();
+  assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
+  await confirmRow(0);
+  await scoreRow(0).focus();await page.keyboard.press('z');
+  assert.equal(await page.locator('#grade-start').isDisabled(),true);
+  assert.equal(await page.locator('#grade-question').isHidden(),true);
+  await startScoring();
+  assert.equal(await mark(0).innerText(),'未採点');
+  await ready(answer(0));
+  await page.getByRole('button',{name:'解答欄 1を拡大',exact:true}).click();
+  await ready('#crop-large .crop-slot');
+  assert.ok(await page.locator('#crop-large canvas').evaluate(c=>c.width)>await page.locator(answer(0)+' canvas').evaluate(c=>c.width));
+  // Reopen in the same browser task, before the old dialog's close event fires.
+  const reopenedBeforeClose=await scoreRow(0).evaluate(row=>{
+    const dialog=document.querySelector('#crop-dialog');
+    const closed=new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.open),{once:true}));
+    document.querySelector('#crop-close').click();
+    row.focus();
+    row.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,cancelable:true}));
+    return closed;
+  });
+  assert.equal(reopenedBeforeClose,true);
+  assert.equal(await page.locator('#crop-dialog').isVisible(),true);
+  await ready('#crop-large .crop-slot');
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#crop-dialog').isHidden(),true);
+  const focusedStudent=()=>page.evaluate(()=>document.activeElement?.dataset.studentIndex);
+  await page.keyboard.press('Enter');assert.equal(await focusedStudent(),'1');
+  await page.keyboard.press('Shift+Enter');assert.equal(await focusedStudent(),'0');
+  await page.keyboard.press('n');assert.match(await page.locator('#grade-meta').innerText(),/問2.*3点/);
+  assert.equal(await focusedStudent(),'0');
+  await page.keyboard.press('p');assert.match(await page.locator('#grade-meta').innerText(),/問1.*5点/);
+  assert.equal(await focusedStudent(),'0');
+  await page.getByRole('checkbox',{name:'一括選択 1',exact:true}).check();
+  await page.getByRole('checkbox',{name:'一括選択 2',exact:true}).check();
+  page.once('dialog',d=>d.accept());await page.locator('#batch-full').click();
+  assert.equal(await mark(0).innerText(),'○ 5点');assert.equal(await mark(1).innerText(),'○ 5点');
+  await page.locator('#score-undo').click();await page.locator('#score-undo').click();
+  assert.equal(await mark(0).innerText(),'未採点');assert.equal(await mark(1).innerText(),'未採点');
+  await scoreRow(0).focus();await page.keyboard.press('c');
+  assert.equal(await mark(0).innerText(),'△ 3点');
+  assert.equal(await focusedStudent(),'1');
+  await scoreRow(0).focus();
+  await page.keyboard.press('5');await page.keyboard.press('9');
+  assert.equal(await mark(0).innerText(),'△ 3点');
+  assert.equal(await focusedStudent(),'0');
+  await page.keyboard.press('2');assert.equal(await mark(0).innerText(),'△ 2点');
+  assert.equal(await focusedStudent(),'1');
+  await page.locator('#score-undo').click();await page.locator('#score-undo').click();
+  await scoreRow(0).focus();await page.keyboard.press('z');
+  assert.equal(await mark(0).innerText(),'○ 5点');
+  await full(0,5).click();assert.equal(await mark(0).innerText(),'○ 5点');
+  await scoreRow(1).focus();await page.keyboard.press('x');
+  assert.equal(await mark(1).innerText(),'×');
+  await zero(1).click();assert.equal(await mark(1).innerText(),'×');
+  console.log('Identity review, grading keyboard shortcuts, answer zoom toggle and score bounds: PASS');
+  assert.match(await page.locator('#score-progress-text').innerText(),/2 \/ 2 人.*2 \/ 4 箇所/);
+  await scoreRow(0).locator('input[type=number]').fill('6');await partial(0).click();
+  assert.equal(await mark(0).innerText(),'○ 5点');
+  await scoreRow(0).locator('input[type=number]').fill('2');await partial(0).click();
+  assert.equal(await mark(0).innerText(),'△ 2点');
+  await page.locator('#grade-filter').selectOption('partial');assert.equal(await scoreRow(1).isHidden(),true);await page.locator('#grade-filter').selectOption('all');
+  await page.locator('#score-undo').click();assert.equal(await mark(0).innerText(),'○ 5点');
+  await scoreRow(1).getByRole('button',{name:'未採点に戻す',exact:true}).click();assert.equal(await mark(1).innerText(),'未採点');
+  await page.locator('#score-undo').click();assert.equal(await mark(1).innerText(),'×');
+  await page.locator('#tab-results').click();
+  assert.match(await page.locator('#results-list tr').first().innerText(),/未確定/);
+  await page.locator('#tab-import').click();
+  assert.equal(await page.locator('#answers').isDisabled(),true);
+  assert.equal(await page.locator('#model').isDisabled(),true);
+  assert.equal(await page.locator('#student-list input').first().isDisabled(),true);
+  await page.locator('#tab-setup').click();
+  assert.equal(await page.locator('#question-add').isDisabled(),true);
+  assert.equal(await page.locator('#template-load').isDisabled(),true);
+  await page.locator('#tab-grade').click();await page.locator('#grade-next').click();
+  await full(0,3).click();
+  await page.locator('#tab-results').click();
+  assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
+  assert.match(await page.locator('#results-list tr').first().innerText(),/思考・判断・表現：5 \/ 5/);
+  assert.match(await page.locator('#results-list tr').first().innerText(),/知識・技能：3 \/ 3/);
+  assert.match(await page.locator('#results-list tr').nth(1).innerText(),/未確定/);
+  // STEP 8: incomplete CSV and individual PDF of the completed student.
+  assert.equal(await page.locator('#export-zip').isDisabled(),true);
+  async function exportDownload(selector,name){
+    let d;try{[d]=await Promise.all([page.waitForEvent('download',{timeout:15000}),page.locator(selector).click()]);}catch(e){throw Error('Download '+selector+' failed: '+await page.locator('#results-status').textContent()+' / '+await page.locator('#backup-status-results').textContent(),{cause:e});}
+    assert.equal(d.suggestedFilename(),name);return await d.path();
+  }
+  const csvIncomplete=readFileSync(await exportDownload('#export-csv','grades.csv'));
+  assert.deepEqual([...csvIncomplete.subarray(0,3)],[239,187,191]);
+  assert.match(csvIncomplete.toString(),/"0008","","0","5","","3","","8","0","",""/);
+  await page.locator('#export-student').selectOption('0');
+  const single=readFileSync(await exportDownload('#export-pdf','student-001-0007.pdf'));
+  assert.equal(single.subarray(0,5).toString(),'%PDF-');
+  // STEP 9: save incomplete grading and restore on a fresh page.
+  const jsonBackup=readFileSync(await exportDownload('#backup-json-results','grading.json'));
+  const zipBackup=readFileSync(await exportDownload('#backup-zip-results','grading-backup.zip'));
+  const saved=JSON.parse(jsonBackup);
+  assert.equal(saved.position.questionId,'q-2');assert.equal(saved.students[0].id,'0007');
+  assert.equal(saved.students[0].name,'架空,名');assert.equal(saved.schemaVersion,2);assert.equal(saved.students[1].dx,2);assert.equal(saved.students[1].dy,1);assert.equal(saved.students[1].reviewed,true);assert.equal(saved.scores[1]['q-1'],0);
+  assert.equal(Object.hasOwn(saved.scores[1],'q-2'),false);assert.ok(saved.history.length>0);
+  assert.match(saved.answers[0].sha256,/^[a-f0-9]{64}$/);
+  const zipInfo=execFileSync('python3',['-c',[
+    'import zipfile,sys,hashlib,json',
+    'with zipfile.ZipFile(sys.argv[1]) as z:',
+    ' assert z.testzip() is None',
+    ' assert set(z.namelist())=={"grading.json","model.pdf","answer-001.pdf"}',
+    ' d=json.loads(z.read("grading.json"))',
+    ' assert hashlib.sha256(z.read("answer-001.pdf")).hexdigest()==d["answers"][0]["sha256"]',
+    ' assert hashlib.sha256(z.read("model.pdf")).hexdigest()==d["model"]["sha256"]',
+    ' print("Backup ZIP independent hash check: PASS")'
+  ].join('\n'),await exportDownload('#backup-zip-results','grading-backup.zip')],{encoding:'utf8'});
+  console.log(zipInfo.trim());
+  const acceptReload=d=>d.accept();page.on('dialog',acceptReload);await page.reload({waitUntil:'load'});page.off('dialog',acceptReload);await page.locator('#synthetic').check();
+  const zipInput=buffer=>({name:'grading-backup.zip',mimeType:'application/zip',buffer});
+  await page.locator('#restore-zip').setInputFiles(zipInput(zipBackup));await page.locator('#restore-run-zip').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元完了'));
+  await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
+  assert.match(await page.locator('#grade-meta').innerText(),/問2/);
+  assert.equal(await mark(0).innerText(),'○ 3点');assert.equal(await mark(1).innerText(),'未採点');
+  await page.locator('#tab-exam').click();
+  const badBackup=structuredClone(saved);badBackup.history[0].before=2;
+  const jsonInput=x=>({name:'grading.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(x))});
+  await page.locator('#restore-json').setInputFiles(jsonInput(badBackup));
+  await page.locator('#restore-answers').setInputFiles(pdf('renamed.pdf',4));
+  await page.locator('#restore-model').setInputFiles(pdf('renamed-model.pdf',1));
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元失敗'));
+  assert.match(await page.locator('#backup-status').innerText(),/現在の採点状態は保持/);
+  await page.locator('#restore-json').setInputFiles(jsonInput(saved));
+  await page.locator('#restore-answers').setInputFiles({name:'wrong.pdf',mimeType:'application/pdf',buffer:fixture(4,{rotation:90})});
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('SHA-256不一致'));
+  await page.locator('#tab-results').click();assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
+  await page.locator('#tab-exam').click();
+  const corrupted=Buffer.from(zipBackup);corrupted[40]^=1;
+  await page.locator('#restore-zip').setInputFiles(zipInput(corrupted));
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-zip').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元失敗'));
+  await page.locator('#restore-answers').setInputFiles(pdf('renamed.pdf',4));
+  // Fault injection: one render failure after state swap; the prior session must survive.
+  await page.evaluate(()=>{const node=document.getElementById('student-list'),original=node.replaceChildren;node.replaceChildren=function(){node.replaceChildren=original;throw Error('synthetic render failure');};});
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('synthetic render failure'));
+  assert.match(await page.locator('#backup-status').innerText(),/現在の採点状態は保持/);
+  await page.locator('#tab-results').click();assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
+  await page.locator('#tab-exam').click();
+  page.once('dialog',d=>d.accept());await page.evaluate(()=>{document.getElementById('restore-run-json').click();document.getElementById('operation-cancel').click();});
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('処理を中止'));
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元完了'));
+  await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
+  assert.match(await page.locator('#grade-meta').innerText(),/問2/);
+  await page.locator('#tab-import').click();assert.equal(await page.locator('#student-list input').first().inputValue(),'0007');
+  assert.equal(await page.locator('#student-list textarea').first().inputValue(),'架空,名');
+  assert.equal(await page.locator('#answers').isDisabled(),true);
+  await page.locator('#tab-results').click();
+  console.log('STEP 9 browser: JSON/ZIP checkpoint, reload, scores and question restored, history mismatch, wrong hash, corrupt ZIP, renamed original PDF, locked session: PASS');
+
+  await page.locator('#tab-grade').click();await page.locator('#grade-prev').click();
+  await page.locator('#score-undo').click();assert.match(await page.locator('#grade-meta').innerText(),/問2/);
+  assert.equal(await mark(0).innerText(),'未採点');
+  await full(0,3).click();await scoreRow(1).locator('input[type=number]').fill('1');await partial(1).click();
+  await page.locator('#tab-results').click();
+  assert.match(await page.locator('#results-list tr').nth(1).innerText(),/1 \/ 8/);
+  assert.match(await page.locator('#results-summary').innerText(),/2 \/ 2 人採点完了/);
+  assert.equal(await page.locator('#export-zip').isDisabled(),false);
+  for(const [width,height] of [[1366,768],[1920,1080]]){
+    await page.setViewportSize({width,height});
+    await page.locator('#tab-grade').click();
+    const row=scoreRow(0);
+    await row.focus();await ready(answer(0));
+    const layout=await page.evaluate(()=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      const list=rect('grade-scroll'),desk=rect('grade-desk');
+      return {sideBySide:list.right<=desk.left,deskFits:desk.bottom<=innerHeight,listHeight:list.height,
+        pageFits:document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth,
+        tabsInHeader:!!document.getElementById('tabs').closest('header')};
+    });
+    assert.ok(layout.sideBySide&&layout.deskFits&&layout.pageFits&&layout.tabsInHeader);
+    assert.ok(layout.listHeight>height*0.7);
+    await page.locator('#desk-next').click();
+    assert.match(await page.locator('#desk-student').innerText(),/0008/);
+    await page.locator('#desk-prev').click();
+    assert.match(await page.locator('#desk-student').innerText(),/0007/);
+    assert.equal(await page.locator('#desk-full').isEnabled(),true);
+    assert.equal(await page.locator('#desk-zip').isEnabled(),true);
+    if(width===1366)await exportDownload('#desk-pdf','student-001-0007.pdf');
+    await page.locator('#tab-results').click();
+  }
+  await page.setViewportSize({width:1280,height:800});
+  console.log('PC layouts 1366×768 and 1920×1080, docked navigation and PDF export: PASS');
+  const zipPath=await exportDownload('#export-zip','graded-answers.zip');
+  const result=execFileSync('python3',['-c',[
+    'import zipfile, csv, io, sys',
+    'with zipfile.ZipFile(sys.argv[1]) as z:',
+    ' assert z.testzip() is None',
+    ' assert set(z.namelist()) == {"student-001-0007.pdf","student-002-0008.pdf","grades.csv"}',
+    ' assert all(z.read(n).startswith(b"%PDF-") for n in z.namelist() if n.endswith(".pdf"))',
+    ' r=list(csv.reader(io.StringIO(z.read("grades.csv").decode("utf-8-sig"))))',
+    ' assert r[1][:2]==["0007","架空,名"] and r[2][0]=="0008"',
+    ' assert r[1][6:10]==["8","8","5","3"] and r[2][6:10]==["1","8","0","1"]',
+    ' print("Independent ZIP CRC, filenames, CSV cells: PASS")'
+  ].join('\n'),zipPath],{encoding:'utf8'});
+  console.log(result.trim());
+  console.log('STEP 8 browser: incomplete CSV, individual PDF, complete ZIP, verified source and red marks: PASS');
+  page.once('dialog',d=>d.dismiss());await page.locator('#score-reset').click();
+  assert.match(await page.locator('#results-summary').innerText(),/2 \/ 2 人採点完了/);
+  page.once('dialog',d=>d.accept());await page.locator('#score-reset').click();
+  assert.match(await page.locator('#results-summary').innerText(),/0 \/ 2 人採点完了/);
+  await page.locator('#tab-import').click();assert.equal(await page.locator('#answers').isDisabled(),false);
+  console.log('STEP 7 browser: incomplete/duplicate roster gate, full/zero/partial, invalid score rejection, regrading, undo, clear, cross-question undo, totals, criterion scores, mutation locks, confirmed reset: PASS');
+  // Additional export checks: rotation and active content fail-closed.
+  async function singleCase(options,expectOutsideDifference=false){
+    await page.locator('#tab-import').click();await page.locator('#pages-per').fill('2');
+    await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:fixture(2,options)}],options.annotation?'取り込み失敗':'答案を取り込みました');
+    if(options.annotation){assert.match(await page.locator('#import-status').innerText(),/危険なPDF要素|注釈/);return;}
+    await page.locator('#student-list input').first().fill('0099');
+    await page.locator('#tab-setup').click();
+    const c=structuredClone(t2);
+    for(const r of Object.values(c.regions))r.rotation=options.rotation||0;
+    for(const q of c.questions)for(const k of ['answer','mark'])q.regions[k].rotation=options.rotation||0;
+    await loadTemplate(Buffer.from(JSON.stringify(c)),'読み込みました');
+    await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+    await page.locator('#tab-grade').click();
+    if(await page.locator('#grade-review-actions').isHidden())await page.locator('#grade-review').click();
+    await confirmRow(0);await startScoring();
+    await page.locator('#grade-question').selectOption('q-1');await full(0,5).click();
+    await page.locator('#grade-next').click();await full(0,3).click();
+    await page.locator('#tab-results').click();await page.locator('#export-student').selectOption('0');
+    if(expectOutsideDifference){
+      let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
+      const headerBefore=await page.locator('header.top').boundingBox();
+      await page.locator('#export-pdf').click();
+      await page.waitForFunction(()=>document.querySelector('#title-error').textContent.includes('採点範囲外に描画差分があります'));
+      assert.equal(await page.locator('#title-error').innerText(),'出力失敗：採点範囲外に描画差分があります');
+      assert.deepEqual(await page.locator('header.top').boundingBox(),headerBefore);
+      await page.locator('#title-error').click();
+      assert.equal(await page.locator('#error-detail').innerText(),'出力失敗：採点範囲外に描画差分があります');
+      await page.locator('#error-dialog button').click();
+      await page.locator('#tab-import').click();
+      assert.equal(await page.locator('#title-error').isHidden(),true);
+      await page.locator('#tab-results').click();
+      assert.equal(await page.locator('#title-error').isVisible(),true);
+      assert.equal(downloaded,false);page.off('download',listen);
+    }else{
+      const bytes=readFileSync(await exportDownload('#export-pdf','student-001-0099.pdf'));
+      assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+    }
+    page.once('dialog',d=>d.accept());await page.locator('#score-reset').click();
+  }
+  await singleCase({rotation:90,tail:' 5 115 m 115 115 l'});
+  await singleCase({tail:' 1 0 0 1 -55 0 cm q'},true);
+  await singleCase({annotation:true});
+  console.log('STEP 8 additional: rotated open path export, out-of-region changes refused, title bar error, active annotation refused: PASS');
+  // Large synthetic roster: one page/student, all rows exist, only near rows rendered.
+  await page.locator('#tab-import').click();await page.locator('#pages-per').fill('1');
+  await upload('#answers',[pdf('mock-120.pdf',120)],'答案を取り込みました');
+  await page.locator('#tab-grade').click();assert.equal(await page.locator('#grade-content').isHidden(),true);
+  await page.locator('#tab-setup').click();
+  const large=structuredClone(t2);for(const q of large.questions){q.regions.answer.page=1;q.regions.mark.page=1;}large.questions[1].regions.mark.rect=[150,10,190,45];
+  await loadTemplate(Buffer.from(JSON.stringify(large)),'読み込みました');
+  await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  await page.locator('#tab-import').click();
+  await page.locator('#student-list input').evaluateAll(inputs=>inputs.forEach((input,i)=>{input.value=String(i+1).padStart(4,'0');input.dispatchEvent(new Event('input',{bubbles:true}));}));
+  await enterScoring();assert.equal(await page.locator('#grade-list tr').count(),120);
+  await page.locator('#grade-question').selectOption('q-1');
+  await ready(answer(0));await ready('#grade-model-image .crop-slot');
+  assert.equal(await page.locator(answer(119)).getAttribute('data-render-state'),'idle');
+  const modelTop=await page.locator('.model-fixed').evaluate(e=>e.getBoundingClientRect().top);
+  await page.locator('#grade-scroll').evaluate(e=>e.scrollTop=e.scrollHeight);
+  await ready(answer(119));
+  assert.equal(await page.locator(answer(0)).getAttribute('data-render-state'),'idle');
+  assert.equal(await page.locator(answer(0)+' canvas').evaluate(c=>c.width),0);
+  const resident=await page.locator('#grade-list .crop-slot[data-render-state=ready]').count();
+  assert.ok(resident<24,'bounded resident crop count '+resident);
+  assert.equal(await page.locator('.model-fixed').evaluate(e=>e.getBoundingClientRect().top),modelTop);
+  await page.locator('#grade-next').click();await page.locator('#grade-prev').click();await ready(answer(119));
+  await page.locator('#tab-results').click();await enterScoring();await ready(answer(119));
+  assert.match(await page.locator('#grade-meta').innerText(),/問1/);
+  await page.locator('#tab-results').click();assert.equal(await page.locator('#grade-list tr').count(),0);
+  await page.locator('#tab-import').click();await page.locator('#student-list input').nth(0).fill('');
+  await page.locator('#student-list input').nth(0).fill('0007');
+  console.log('STEP 6 browser: geometry gate, correct per-student name/answer pixels, model pixels, question switching, hide names, 120 rows, lazy rendering and eviction, fixed model, cancellation: PASS; resident crops='+resident);
+  await page.locator('#tab-results').click();assert.match(await page.locator('#results-list tr').first().innerText(),/0007.*未確定/s);
+  assert.equal(await page.getByRole('button',{name:'CSV',exact:true}).isDisabled(),true);
+  // Save and restore a nonzero row position on a large synthetic roster.
+  await page.locator('#tab-import').click();
+  await page.locator('#student-list input').evaluateAll(inputs=>inputs.forEach((input,i)=>{input.value=String(i+1).padStart(4,'0');input.dispatchEvent(new Event('input',{bubbles:true}));}));
+  await enterScoring();await page.locator('#grade-question').selectOption('q-2');
+  await page.locator('#grade-hide-name').check();
+  await page.locator('#grade-scroll').evaluate(e=>e.scrollTop=e.scrollHeight);
+  await ready(answer(119));await page.locator('#tab-results').click();
+  const largeBackup=readFileSync(await exportDownload('#backup-json-results','grading.json')),largeSaved=JSON.parse(largeBackup);
+  assert.ok(largeSaved.position.studentIndex>110);assert.equal(largeSaved.position.questionId,'q-2');assert.equal(largeSaved.position.hideName,true);
+  await page.locator('#tab-exam').click();
+  await page.locator('#restore-json').setInputFiles(jsonInput(largeSaved));
+  await page.locator('#restore-answers').setInputFiles(pdf('renamed-large.pdf',120));
+  await page.locator('#restore-model').setInputFiles(pdf('renamed-key.pdf',1));
+  page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
+  await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元完了'));
+  await startScoring();await ready(answer(119));
+  assert.equal(await page.locator('#grade-question').inputValue(),'q-2');
+  assert.equal(await page.locator('#grade-hide-name').isChecked(),true);
+  assert.ok(await page.locator('#grade-scroll').evaluate(e=>e.scrollTop>1000));
+  await page.locator('#tab-results').click();
+  console.log('STEP 10-2: manual split, duplicate PDF, correction, review gate, zoom, filter, bulk, keyboard, rollback injection, cancel, position retention: PASS');
+  console.log('STEP 9 position: 120-person checkpoint, nonzero row, selected question and hidden names restored: PASS');
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'mobile overflow');
+  page.on('dialog',acceptReload);await page.reload();page.off('dialog',acceptReload);await page.locator('#tab-import').click();assert.equal(await page.locator('#student-list tr').count(),0);
+  await page.locator('#tab-exam').click();await page.locator('#synthetic').check();await page.locator('#demo-start').click();
+  await page.locator('#grade-review-actions').waitFor({state:'visible'});
+  await page.locator('#tab-import').click();
+  const rosterFile=async(name,buffer)=>{
+    await page.locator('#roster-file').setInputFiles({name,mimeType:'application/octet-stream',buffer});
+    await page.waitForFunction(()=>!document.querySelector('#roster-file').disabled);
+  };
+  for(const [csv,message] of [['0001,A\r\n0001,B','重複'],['0001,','空欄']]){
+    await rosterFile('synthetic.csv',Buffer.from(csv));
+    assert.match(await page.locator('#title-error').innerText(),new RegExp(message));
+  }
+  await rosterFile('synthetic.csv',Buffer.from('学籍番号,氏名\r\n0001,"架空,A"\r\n0002,架空B\r\n0003,架空C\r\n0004,架空D'));
+  assert.match(await page.locator('#title-error').innerText(),/出席 4 人／答案 3 件/);
+  await page.locator('#tab-grade').click();
+  assert.equal(await page.locator('#grade-start').isDisabled(),true);
+  await page.locator('#tab-import').click();
+  const workbook=execFileSync('python3',['-c',[
+    'import zipfile,io,sys',
+    'b=io.BytesIO()',
+    'with zipfile.ZipFile(b,"w",compression=zipfile.ZIP_DEFLATED) as z:',
+    ` z.writestr("xl/workbook.xml",'<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheet r:id="rId1"/></workbook>')`,
+    ` z.writestr("xl/_rels/workbook.xml.rels",'<Relationships><Relationship Id="rId1" Type="/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')`,
+    ` z.writestr("xl/styles.xml",'<styleSheet><numFmt numFmtId="164" formatCode="0000"/><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>')`,
+    ` z.writestr("xl/sharedStrings.xml", "<sst><si><t>架空A</t></si></sst>")`,
+    ` z.writestr("xl/worksheets/sheet1.xml", "<worksheet>"+ "".join(f'<row r="{i}"><c r="A{i}"><v>{i}</v></c><c r="B{i}" t="inlineStr"><is><t>架空{i}</t></is></c></row>' for i in range(1,5)).replace('<c r="B1" t="inlineStr"><is><t>架空1</t></is></c>','<c r="B1" t="s"><v>0</v></c>')+"</worksheet>")`,
+    'sys.stdout.buffer.write(b.getvalue())'
+  ].join('\n')]);
+  await rosterFile('synthetic.xlsx',workbook);
+  await page.getByText('名簿と欠席設定',{exact:true}).click();
+  await page.getByRole('checkbox',{name:/0002 .*欠席/}).check();
+  const assignments=page.locator('#student-list select');
+  const assigned=()=>assignments.evaluateAll(nodes=>nodes.map(n=>n.value));
+  assert.deepEqual(await assigned(),['0001','0003','0004']);
+  await assignments.first().selectOption('0004');
+  assert.deepEqual(await assigned(),['0004','0003','0001']);
+  await page.locator('#tab-grade').click();
+  await page.locator('#identity-match').click();
+  await page.locator('#identity-prev').click();
+  await page.locator('#identity-mismatch').click();
+  assert.equal(await page.locator('#panel-import').isVisible(),true);
+  await page.locator('#tab-grade').click();
+  assert.equal(await page.locator('#grade-start').isDisabled(),true);
+  for(let i=0;i<3;i++)await page.locator('#identity-match').click();
+  await page.locator('#grade-start').click();
+  await ready(answer(0));
+  await page.locator('#tab-exam').click();
+  const rosterBackup=JSON.parse(readFileSync(await exportDownload('#backup-json','grading.json')));
+  assert.deepEqual(rosterBackup.students.map(s=>s.id),['0004','0003','0001']);
+  assert.equal(rosterBackup.roster.find(p=>p.id==='0002').absent,true);
+  console.log('CSV/XLSX roster, leading zeroes, invalid rows, absence, swapping, identity gate and backup: PASS');
+  assert.deepEqual(requests,[]);assert.deepEqual(errors,[]);
+  console.log('STEP 4 browser: tabs, individual/combined PDF, invalid replacement, model, leading zero, duplicate ID, actual canvas pixels, disabled output, mobile layout, reload reset, zero HTTP(S): PASS');
+}finally{await browser.close();}
