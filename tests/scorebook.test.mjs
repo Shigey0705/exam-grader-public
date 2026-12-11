@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createScorebook} from '../src/scorebook.mjs';
+import {summarize} from '../src/grading.mjs';
+const qs=[{id:'q-1',max:5,criterion:'知識・技能'},{id:'q-2',max:3,criterion:'思考・判断・表現'}];
+const set=(b,i,q,v)=>b.set(i,q,v,qs,2);
+test('未採点と0点は異なる',()=>{const b=createScorebook();assert.equal(b.get(0,'q-1'),null);set(b,0,'q-1',0);assert.equal(b.get(0,'q-1'),0);assert.equal(b.progress(qs,2,'q-1').current,1);});
+test('生徒・問題ごとに分離',()=>{const b=createScorebook();set(b,0,'q-1',5);set(b,1,'q-1',2);set(b,0,'q-2',3);assert.deepEqual(b.scores(0),{'q-1':5,'q-2':3});assert.equal(b.get(1,'q-2'),null);});
+test('再採点は置換し集計を再計算',()=>{const b=createScorebook();set(b,0,'q-1',5);set(b,0,'q-2',3);set(b,0,'q-1',2);assert.equal(summarize(qs,b.scores(0)).total,5);assert.equal(b.progress(qs,2,'q-1').graded,2);});
+test('不正値・生徒・問題を拒否',()=>{const b=createScorebook();for(const [i,q,v] of [[0,'q-1',6],[0,'q-1',-1],[0,'q-1',1.5],[0,'q-1','2'],[2,'q-1',2],[0,'bad',2]])assert.throws(()=>set(b,i,q,v));assert.equal(b.locked(),false);});
+test('取消は別生徒・別問題を含め直前操作を戻す',()=>{const b=createScorebook();set(b,0,'q-1',5);set(b,1,'q-2',0);assert.deepEqual(b.undo(),{student:1,q:'q-2',before:null,after:0});assert.equal(b.get(1,'q-2'),null);assert.equal(b.get(0,'q-1'),5);});
+test('未採点への変更を取り消せる',()=>{const b=createScorebook();set(b,0,'q-1',3);set(b,0,'q-1',null);assert.equal(b.locked(),true);b.undo();assert.equal(b.get(0,'q-1'),3);});
+test('同じ値は履歴に追加しない',()=>{const b=createScorebook();set(b,0,'q-1',5);assert.equal(set(b,0,'q-1',5),false);b.undo();assert.equal(b.locked(),false);assert.equal(b.undo(),null);});
+test('全問終了まで合計未確定・観点集計',()=>{const b=createScorebook();set(b,0,'q-1',0);assert.equal(summarize(qs,b.scores(0)).total,null);set(b,0,'q-2',2);const s=summarize(qs,b.scores(0));assert.equal(s.total,2);assert.equal(s.byCriterion['知識・技能'].earned,0);assert.deepEqual(b.progress(qs,2,'q-2'),{graded:2,total:4,current:1,count:2,complete:1});});
+test('全リセットで履歴も消える',()=>{const b=createScorebook();set(b,0,'q-1',5);b.reset();assert.equal(b.locked(),false);assert.equal(b.last(),null);assert.equal(b.get(0,'q-1'),null);});
+test('取得した得点のコピーを変更しても原本は不変',()=>{const b=createScorebook();set(b,0,'q-1',4);const s=b.scores(0);s['q-1']=1;assert.equal(b.get(0,'q-1'),4);});

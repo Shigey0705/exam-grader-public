@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { grade, summarize } from '../src/grading.mjs';
+const qs = [{id:'q1',max:5,criterion:'知識・技能'}, {id:'q2',max:3,criterion:'思考・判断・表現'}];
+test('満点は○',()=>assert.deepEqual(grade(5,5),{score:5,mark:'○'}));
+test('部分点は△',()=>assert.deepEqual(grade(2,5),{score:2,mark:'△'}));
+test('0点は×',()=>assert.deepEqual(grade(0,5),{score:0,mark:'×'}));
+test('未採点はnull',()=>assert.deepEqual(grade(null,5),{score:null,mark:null}));
+test('不正得点拒否',()=>{for(const s of [-1,6,1.5,NaN,'2',undefined]) assert.throws(()=>grade(s,5));});
+test('不正配点拒否',()=>{for(const m of [0,-1,1.5,Infinity]) assert.throws(()=>grade(null,m));});
+test('合計と観点別集計',()=>{const r=summarize(qs,{q1:5,q2:2});assert.equal(r.total,7);assert.equal(r.max,8);assert.equal(r.complete,true);assert.equal(r.byCriterion['思考・判断・表現'].earned,2);});
+test('未採点では合計未確定',()=>{const r=summarize(qs,{q1:0});assert.equal(r.total,null);assert.equal(r.graded,1);assert.equal(r.complete,false);});
+test('再採点は二重計上しない',()=>{const s={q1:5,q2:3};s.q1=2;assert.equal(summarize(qs,s).total,5);});
+test('重複問題拒否',()=>assert.throws(()=>summarize([qs[0],qs[0]],{})));
+test('未知の問題拒否',()=>assert.throws(()=>summarize(qs,{q3:1})));
+test('空の考査は未確定',()=>assert.equal(summarize([],{}).complete,false));
