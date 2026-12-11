@@ -32,3 +32,4 @@
 - scripts/audit-summary.mjs / tests/audit-summary.test.mjs: R1監査の固定項目だけを公開ログへ要約
 - scripts/audit-candidate-pins.mjs / tests/audit-candidate-pins.test.mjs: 監査実行で取得した候補9種の固定SHA-256照合
 - scripts/audit-jszip-modules.mjs / tests/audit-jszip-modules.test.mjs: 固定JSZip非縮小版の静的構造・候補照合
+- docs/R1_FONT_DATA.md: AFM・文字コードデータ・Liberation対応ソースの出所と未解決事項
