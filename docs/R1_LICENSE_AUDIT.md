@@ -61,3 +61,9 @@ PDF.js追加通知7件（qcms 2、Brotli 1、JBIG2 2、OpenJPEG 2）について
 [Actions 48792508409](https://github.com/Shigey0705/exam-grader-public/actions/runs/48792508409)、対象 4aa79293b5be910200f5e2c81127f6da502e2496、所有者の初回手動起動。全ジョブ・ステップ成功、245/245単体、185/185上流資産、pdf-lib候補53/53、JSZip非縮小版の4種19/19正規化一致（immediate 1、lie 1、pako 16、setimmediate 1）、固定9種SHA-256、通知10件、ブラウザ・120人負荷・独立PDF検査・削除成功。HTML SHA-256 3d9e92a799c388dc10e707f471ebef0d92f7be7c89f95b1cfa4d9e553d9d7eb1は前回と一致。Artifacts/Releases 0、Contents/Metadata read。checkoutの既知の廃止警告あり。
 ## PR #12 フォントデータの出所・条件確認
 docs/R1_FONT_DATA.mdに固定上流のAFM 14件・文字コード3件、原文の個別条件、変換処理、Liberation対応ソース候補、JSZip縮小版のビルド設定の証拠と未解決事項を記録。特にAdobe AFMとUnicode通知保持の条件はMITコードとは別に扱う。Win1252個別許諾、圧縮実データの対応、PDF.js外部6ソースの分類、Liberation対応ソースの実物検証、縮小版再現性・正式通知・独立レビューが残る。文書のみ変更し、コード・依存・ワークフロー・配布物は変更しない。テストの追加・再実行なし。R1 OPEN。
+
+## PR #13 圧縮フォントデータ監査と一括受入整理
+- 未コミット作業領域の前回テストを発見。encode関数の余分な閉じ括弧を修正。Node.js 22.16.0で新規12件と既存JSZip20件・要約21件の合計53件成功（純増14件、次回全259件）。
+- 固定済みstandard-fonts tarballのes/libにある標準14フォントと文字コード1件の圧縮JSONを対象とする。正規base64、入力1MiB・展開2MiB上限、フォント識別、文字コード3群、es/lib一致を確認。pdf-lib.min.jsの引用符付き同一base64リテラルの有無とAdobe著作権Noticeの目印を検査する。候補欠落・リテラル未検出・通知目印欠落は未解決として数える。安全要約v3には件数のみ追加。
+- これはリテラル存在と通知目印の検査であり、全AFM原本からの変換再現、実行時利用、完全通知保持や再配布許諾の証明ではない。実npm検証・残りの既存テスト・GitHub CIは未実施。配布用HTMLの内容・ビルド・ワークフロー・固定依存・ロックを変更しない。
+- R1〜R6の既存証拠・不足・一括受入の条件はdocs/ACCEPTANCE_REVIEW.mdに整理。個別ゲート承認は引き続き必要。

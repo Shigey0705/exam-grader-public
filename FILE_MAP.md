@@ -33,3 +33,5 @@
 - scripts/audit-candidate-pins.mjs / tests/audit-candidate-pins.test.mjs: 監査実行で取得した候補9種の固定SHA-256照合
 - scripts/audit-jszip-modules.mjs / tests/audit-jszip-modules.test.mjs: 固定JSZip非縮小版の静的構造・候補照合
 - docs/R1_FONT_DATA.md: AFM・文字コードデータ・Liberation対応ソースの出所と未解決事項
+- scripts/audit-font-data.mjs / tests/audit-font-data.test.mjs: 圧縮フォントデータ静的証拠
+- docs/ACCEPTANCE_REVIEW.md: R1〜R6既存証拠と未解決項目・一括受入
