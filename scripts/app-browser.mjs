@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import {checkSyntheticPdf} from './check-synthetic-pdf.mjs';
 const {chromium}=await import(pathToFileURL(resolve(process.argv[2],'playwright-core/index.mjs')));
 // ASCII-only synthetic fixture; no real names or student data.
 function fixture(n,{rotation=0,annotation=false,tail='',crop=null,userUnit=1}={}){
@@ -425,15 +426,20 @@ try{
   console.log('STEP 7 browser: incomplete/duplicate roster gate, full/zero/partial, invalid score rejection, regrading, undo, clear, cross-question undo, totals, criterion scores, mutation locks, confirmed reset: PASS');
   // Only these fixed, synthetic labels can be emitted by the workflow on failure.
   const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION']);
-  const phases=new Set(['BEGIN','IMPORT','TEMPLATE','GEOMETRY','GRADE','EXPORT','QPDF','TEXT','FONT','RESET','PASS']);
+  const phases=new Set(['BEGIN','IMPORT','TEMPLATE','GEOMETRY','GRADE','EXPORT','QPDF','QPDF_SOURCE','QPDF_OUTPUT','QPDF_JSON','QPDF_TIMEOUT','QPDF_TOOL','QPDF_XREF','QPDF_STREAM','QPDF_PAGE','QPDF_FILE','QPDF_WARNING','QPDF_ERROR','QPDF_UNKNOWN','QPDF_STRUCTURE','TEXT','FONT','RESET','PASS']);
   function diagnostic(name,phase){
     assert.ok(caseNames.has(name)&&phases.has(phase),'invalid diagnostic label');
     console.log('SYNTHETIC_CASE '+name+' '+phase);
   }
   async function singleCase(name,options,expectOutsideDifference=false){
+    const source=options.buffer||fixture(2,options);
+    if(options.independent){
+      diagnostic(name,'QPDF_SOURCE');
+      checkSyntheticPdf(source,phase=>diagnostic(name,phase));
+    }
     diagnostic(name,'IMPORT');
     await page.locator('#tab-import').click();await page.locator('#pages-per').fill('2');
-    await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:options.buffer||fixture(2,options)}],options.annotation?'取り込み失敗':'答案を取り込みました');
+    await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:source}],options.annotation?'取り込み失敗':'答案を取り込みました');
     if(options.annotation){assert.match(await page.locator('#import-status').innerText(),/危険なPDF要素|注釈/);diagnostic(name,'PASS');return;}
     diagnostic(name,'TEMPLATE');
     await page.locator('#student-list input').first().fill('0099');
@@ -479,8 +485,8 @@ try{
       const bytes=readFileSync(path);
       assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
       if(options.independent){
-        diagnostic(name,'QPDF');
-        execFileSync('qpdf',['--check',path],{timeout:15000});
+        diagnostic(name,'QPDF_OUTPUT');
+        checkSyntheticPdf(bytes,phase=>diagnostic(name,phase),{structure:true});
         if(options.japanese){
           diagnostic(name,'TEXT');
           const text=execFileSync('pdftotext',[path,'-'],{encoding:'utf8',timeout:15000}).replace(/\s/g,'');
