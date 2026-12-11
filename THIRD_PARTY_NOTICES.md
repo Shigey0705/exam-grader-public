@@ -4,7 +4,8 @@
 |---|---|---|
 | PDF.js | 6.5.438 | Apache-2.0 — https://github.com/mozilla/pdf.js |
 | Adobe CMaps (同梱資産) | PDF.js同梱版 | BSD系3条項 — npm tarball cmaps/LICENSE、https://github.com/adobe-type-tools/cmap-resources |
-| 標準フォント (同梱資産) | PDF.js同梱版 | 各資産の原文を優先（Foxit/PDFium BSD系、Liberation SIL OFL 1.1） |
+| Foxit標準フォント (同梱資産候補) | PDF.js 6.5.438上流の10 PFB | PDFium BSD系、LICENSE_FOXIT |
+| Liberation Sans (同梱資産候補) | 1.07.4、上流4 TTF | GPL v2＋Liberationフォント例外、LICENSE_LIBERATION（2.0以降のSIL OFL 1.1ではない） |
 | pdf-lib | 1.17.1 | MIT — https://github.com/Hopding/pdf-lib |
 | JSZip | 3.10.1 | MITを選択（MIT OR GPL-3.0-or-later）— https://github.com/Stuk/jszip |
 | Playwright Core | 1.65.2 | Apache-2.0、検証専用、HTML非同梱 — https://github.com/microsoft/playwright |
@@ -21,3 +22,6 @@ PDF.js v6.5.438 の実バンドルマップで qcms、Brotli、JBIG2、OpenJPEG 
 
 ## R1 継続監査
 上流タグのライセンス・lockfile・追加通知照合と同梱資産の完全性検査の強化について docs/R1_LICENSE_AUDIT.md を参照。全ライセンス・出所の確定と独立レビューは未完了。
+
+## Liberation Sans 訂正
+PDF.js上流固定コミット 0a4153349dc473ba950fc17941c5ca7eda43c1de の external/standard_fonts/README.md と LICENSE_LIBERATION に従い訂正した。実npm資産と上流の完全照合は次回検証で実施。フォント例外の適用、対応するソースの提供方法を含む再配布条件の独立レビューは未完了。正式配布を承認しない。

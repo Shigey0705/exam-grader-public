@@ -25,3 +25,12 @@ PDF.js追加通知7件（qcms 2、Brotli 1、JBIG2 2、OpenJPEG 2）について
 2. pdf-libのソースマップ内の全コードと候補原本の不一致・未分類部分を確認。標準フォントの内包データ、JSZipの実モジュール、PDF.jsの全マップソースと内部依存・資産を特定。未対応の出所・通知を明示。
 3. CMaps・標準フォントの各ファイルのライセンスと著作権表示の対応表を完成。原文通知の不足・変更の有無・ライセンス条件を独立レビュー。検証専用のPlaywright・Noto CJKと配布物を区別。
 4. 完全な依存/資産台帳、正式通知ファイル、再現ビルドの証拠を作成。正式承認前の生成物・詳細ログは公開・永続保管しない。独立レビューとユーザーの個別明示承認までR1をOPENとする。
+
+## PR #7 統合監査結果（2026-12-11）
+[Actions 48784646658](https://github.com/Shigey0705/exam-grader-public/actions/runs/48784646658)、対象 266dd76f060c08fc7207ec98ae85c3b974e646db、初回試行、両ジョブ全ステップ成功。単体173/173、固定npm SHA-512、資産集合・実バイト監査、正式版拒否、ブラウザ回帰、架空120人負荷・独立PDF検証、削除に合格。Artifacts・Releases 0。Contents/Metadata read。HTML SHA-256: 3d9e92a799c388dc10e707f471ebef0d92f7be7c89f95b1cfa4d9e553d9d7eb1（初回48773448381と一致、全ビルド再現性の保証ではない）。詳細レポートは削除され、候補依存の個別照合結果は未取得。checkoutのNode20廃止警告あり。
+
+## PR #8 上流資産固定表・Liberation Sans訂正
+- PDF.js v6.5.438 が指すコミット 0a4153349dc473ba950fc17941c5ca7eda43c1de を確認。固定コミットの [bcmaps](https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/bcmaps) と [standard_fonts](https://github.com/mozilla/pdf.js/tree/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts) のGitHub APIディレクトリ一覧から、CMap 168・Foxit PFB 10・Liberation TTF 4・通知3、計185件のパス、Git Blob SHA-1、サイズ、カテゴリを licenses/pdfjs-assets.tsv に記録した。READMEと.gitattributesは非同梱対象。これは上流のメタデータであり、npm資産との一致はまだ未確認。
+- [標準フォントREADME](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts/README.md)（blob 7ee4ce37db96690cb809a320bb4c851d62580e70）はLiberation Sans 1.07.4の未改変上流版とGPL v2＋フォント例外を明示。2.0以降のSIL OFL 1.1と混同していたTHIRD_PARTY_NOTICES.mdを訂正。 [LICENSE_LIBERATION](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/external/standard_fonts/LICENSE_LIBERATION)（blob 213c182658826562cdcc02472a4e0869e225f64d）原文を確認。例外がアプリ全体のGPL化を自動的に要求するとは断定しない。HTML配布時のフォントそのものの対応ソース提供その他の条件、例外の適用範囲は独立レビューで解決する。フォント置換はR4に影響し得るので未実施。
+- 新規 audit-upstream-assets.mjs は上流表の集合・件数・サイズ・Git blob、既存インベントリのSHA-256を照合し不一致時停止。npm tarballの強い固定SHA-512を補完するものでSHA-1単独の信頼根ではない。既存audit-bundleに接続。架空データ16件をローカルNode.js v22.16.0で合格。実パッケージとの統合検証、既存173件の再実行、GitHub CIは未実施。
+- 次回は監査結果の限定的な要約出力（資産件数・候補依存照合状況・ハッシュ等）を設計し、詳細ログ・HTMLは公開しない方針を維持。歴史的SHA-1候補3件の追加固定証拠、全ソースマップ分類、pdf-lib内包フォント、正式通知、Liberationの配布条件、独立レビューが残る。R1はOPENのまま。
