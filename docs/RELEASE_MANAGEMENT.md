@@ -18,3 +18,10 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 - 読み取り専用検証と公開専用権限の分離。最初は外部書き込みを伴わない模擬処理。公開承認とロック解除は別PR、別途明示承認。公開用Environmentと変更不能リリースの設定・利用条件は後続工程で検証。
 - 公開成功後のダウンロード照合、旧版とバックアップ互換性確認。途中失敗は停止し、自動再試行・上書きは禁止。
 - 公開前の未承認HTMLはランナー内のみで生成・削除。Artifacts、Releases、Pages、Gitコミット、ログへ保存・公開しない。
+
+## PR #4: ロック中の候補メタデータ
+- nextVersion は明示UTC時刻をJST日付に変換し、その日の既存連番の最大値+1を返す。assertUnusedVersion は提示された既存バージョンとの衝突を拒否する。実際のタグ・draftを含むReleases全件取得と公開直前の再照合、競合防止は後続工程。現在は予約・タグ作成を行わない。
+- buildCandidate はロック状態を確認し、明示されたソースSHA、検証Run ID、期待するHTML SHA-256、バージョンを形式検査。実バイトのSHA-256が期待値と異なる場合は拒否。通知ファイルも空を拒否しハッシュ・バイト数を記録する。
+- 出力はメモリ内のmanifestBytesとsumsのみ。候補manifestは status:LOCKED_CANDIDATE、schemaVersion:1。固定の3依存バージョンを記載。承認済み状態・公開日時・公開Run IDは捏造せず、正式manifestの承認項目、依存の完全な棚卸し、実在性は後続で検証する。
+- SHA256SUMS.txt は index.html / manifest.json / THIRD_PARTY_NOTICES.txt の順に固定名とSHA-256を記録。自身のハッシュは含めない。verifyCandidate は入力から再構成し、manifestとチェックサムのバイト完全一致を要求。外部JSONの再解釈はしない。
+- この関数は真正性・公開許可・通知内容の適法性・実際のHTML形式を証明しない。GitHub API、ファイル書き込み、ネットワーク、タグや公開処理を持たない。テストは架空バイトのみ。既存の公開拒否を維持する。
