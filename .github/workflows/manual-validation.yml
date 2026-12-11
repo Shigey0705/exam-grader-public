@@ -23,7 +23,7 @@ jobs:
     needs: foundation
     if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
