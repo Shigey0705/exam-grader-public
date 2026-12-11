@@ -26,3 +26,5 @@
 - scripts/release-manifest.mjs / tests/release-manifest.test.mjs: JSTバージョン、候補manifest、SHA-256照合（メモリ内のみ）
 - scripts/release-preflight.mjs / tests/release-preflight.test.mjs: 模擬実行・一覧・候補バイト照合、公開拒否確認
 - .github/workflows/release-preflight-locked.yml / tests/release-workflow.test.mjs: 読み取り専用・手動模擬検証とレビュー済みワークフロー変更検知
+- scripts/audit-inventory.mjs / tests/audit-inventory.test.mjs: 同梱資産の集合・実バイト照合
+- docs/R1_LICENSE_AUDIT.md: R1の上流証拠・未解決事項
