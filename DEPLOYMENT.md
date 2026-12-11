@@ -12,3 +12,5 @@
 - STEP 5-4: release/control.json は LOCKED 固定、公開許可関数は無条件拒否。承認情報は形式のみ検査する。詳細は docs/RELEASE_MANAGEMENT.md。公開用ワークフロー・書き込み権限はまだ導入しない。
 
 - PR #4: バージョン候補、メモリ内のLOCKED_CANDIDATE manifestとSHA256SUMSの生成・照合を追加。実在するGitHubタグ・リリース・検証結果の照合と正式manifestは後続工程。公開処理は依然無条件拒否。
+
+- PR #5: SIMULATED入力専用の公開前検証。正規化済みLOCKED設定バイト、模擬CI結果、候補ハッシュ、2回の模擬一覧を照合し、正常入力でも公開拒否を確認。実API・公開権限・公開ワークフローは未導入。
