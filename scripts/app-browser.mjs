@@ -34,8 +34,9 @@ try{
   await page.waitForFunction(()=>!document.querySelector('#answers').disabled);
   const upload=async(id,files,expected)=>{
     await page.locator(id).setInputFiles(files);
-    await page.waitForFunction(s=>document.querySelector('#import-status').textContent.includes(s),expected);
     await page.waitForFunction(()=>!document.querySelector('#answers').disabled);
+    // Check the completed operation, not the previous import's status.
+    assert.ok((await page.locator('#import-status').textContent()).includes(expected),'completed import status mismatch');
   };
   const pdf=(name,n)=>({name,mimeType:'application/pdf',buffer:fixture(n)});
   await upload('#answers',[pdf('mock-a.pdf',2),pdf('mock-b.pdf',1)],'答案を取り込みました');
@@ -125,8 +126,8 @@ try{
   assert.equal(t.questions[0].max,5);assert.equal(t.questions[0].criterion,'思考・判断・表現');
   async function loadTemplate(buffer,expected){
     await page.locator('#template-load').setInputFiles({name:'template.json',mimeType:'application/json',buffer});
-    await page.waitForFunction(s=>document.querySelector('#template-status').textContent.includes(s),expected);
     await page.waitForFunction(()=>!document.querySelector('#template-load').disabled);
+    assert.ok((await page.locator('#template-status').textContent()).includes(expected),'completed template status mismatch');
   }
   await loadTemplate(Buffer.from(JSON.stringify({...t,schemaVersion:99})),'読み込み失敗');
   assert.match(await page.locator('#template-verification').innerText(),/形状照合済み/);
@@ -422,11 +423,19 @@ try{
   assert.match(await page.locator('#results-summary').innerText(),/0 \/ 2 人採点完了/);
   await page.locator('#tab-import').click();assert.equal(await page.locator('#answers').isDisabled(),false);
   console.log('STEP 7 browser: incomplete/duplicate roster gate, full/zero/partial, invalid score rejection, regrading, undo, clear, cross-question undo, totals, criterion scores, mutation locks, confirmed reset: PASS');
-  // Additional export checks: rotation and active content fail-closed.
-  async function singleCase(options,expectOutsideDifference=false){
+  // Only these fixed, synthetic labels can be emitted by the workflow on failure.
+  const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION']);
+  const phases=new Set(['BEGIN','IMPORT','TEMPLATE','GEOMETRY','GRADE','EXPORT','QPDF','TEXT','FONT','RESET','PASS']);
+  function diagnostic(name,phase){
+    assert.ok(caseNames.has(name)&&phases.has(phase),'invalid diagnostic label');
+    console.log('SYNTHETIC_CASE '+name+' '+phase);
+  }
+  async function singleCase(name,options,expectOutsideDifference=false){
+    diagnostic(name,'IMPORT');
     await page.locator('#tab-import').click();await page.locator('#pages-per').fill('2');
     await upload('#answers',[{name:'mock-case.pdf',mimeType:'application/pdf',buffer:options.buffer||fixture(2,options)}],options.annotation?'取り込み失敗':'答案を取り込みました');
-    if(options.annotation){assert.match(await page.locator('#import-status').innerText(),/危険なPDF要素|注釈/);return;}
+    if(options.annotation){assert.match(await page.locator('#import-status').innerText(),/危険なPDF要素|注釈/);diagnostic(name,'PASS');return;}
+    diagnostic(name,'TEMPLATE');
     await page.locator('#student-list input').first().fill('0099');
     await page.locator('#tab-setup').click();
     const c=structuredClone(t2);
@@ -438,13 +447,18 @@ try{
     for(const r of Object.values(c.regions))applyGeometry(r);
     for(const q of c.questions)for(const k of ['answer','mark'])applyGeometry(q.regions[k]);
     await loadTemplate(Buffer.from(JSON.stringify(c)),'読み込みました');
-    await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+    diagnostic(name,'GEOMETRY');
+    await page.locator('#template-check').click();
+    await page.waitForFunction(()=>{const s=document.querySelector('#template-verification').textContent;return s.startsWith('形状照合済み')||s.startsWith('形状照合失敗');});
+    assert.ok((await page.locator('#template-verification').textContent()).startsWith('形状照合済み'),'completed geometry status mismatch');
+    diagnostic(name,'GRADE');
     await page.locator('#tab-grade').click();
     if(await page.locator('#grade-review-actions').isHidden())await page.locator('#grade-review').click();
     await confirmRow(0);await startScoring();
     await page.locator('#grade-question').selectOption('q-1');await full(0,5).click();
     await page.locator('#grade-next').click();await full(0,3).click();
     await page.locator('#tab-results').click();await page.locator('#export-student').selectOption('0');
+    diagnostic(name,'EXPORT');
     if(expectOutsideDifference){
       let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
       const headerBefore=await page.locator('header.top').boundingBox();
@@ -465,19 +479,25 @@ try{
       const bytes=readFileSync(path);
       assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
       if(options.independent){
+        diagnostic(name,'QPDF');
         execFileSync('qpdf',['--check',path],{timeout:15000});
         if(options.japanese){
+          diagnostic(name,'TEXT');
           const text=execFileSync('pdftotext',[path,'-'],{encoding:'utf8',timeout:15000}).replace(/\s/g,'');
           assert.equal((text.match(/物理/g)||[]).length,2,'Japanese text must survive both pages');
+          diagnostic(name,'FONT');
           const fonts=execFileSync('pdffonts',[path],{encoding:'utf8',timeout:15000});
           assert.ok(fonts.split('\n').some(l=>/NotoSansCJK/i.test(l)&&/\byes\s+(yes|no)\s+yes\s+\d+\s+\d+\s*$/.test(l)),'embedded Japanese Unicode font required in output');
         }
       }
     }
+    diagnostic(name,'RESET');
     page.once('dialog',d=>d.accept());await page.locator('#score-reset').click();
+    diagnostic(name,'PASS');
   }
-  await singleCase({rotation:90,tail:' 5 115 m 115 115 l'});
-  await singleCase({rotation:90,crop:[1,1,199,159],userUnit:2,independent:true});
+  await singleCase('ROTATED',{rotation:90,tail:' 5 115 m 115 115 l'});
+  await singleCase('COMPOSITE',{rotation:90,crop:[1,1,199,159],userUnit:2,independent:true});
+  diagnostic('JAPANESE_SOURCE','BEGIN');
   // Chrome creates a synthetic two-page PDF using CI-only Noto CJK; no source font is distributed.
   const printPage=await context.newPage();
   let japanesePdf;
@@ -486,19 +506,23 @@ try{
     await printPage.evaluate(()=>document.fonts.ready.then(()=>true));
     japanesePdf=await printPage.pdf({preferCSSPageSize:true,printBackground:true,tagged:false,outline:false});
   }finally{await printPage.close();}
+  diagnostic('JAPANESE_SOURCE','TEXT');
   const sourceText=execFileSync('pdftotext',['-','-'],{input:japanesePdf,encoding:'utf8',timeout:15000}).replace(/\s/g,'');
   assert.equal((sourceText.match(/物理/g)||[]).length,2,'source Japanese fixture text');
+  diagnostic('JAPANESE_SOURCE','FONT');
   const sourceFonts=execFileSync('pdffonts',['-'],{input:japanesePdf,encoding:'utf8',timeout:15000});
   assert.ok(sourceFonts.split('\n').some(l=>/NotoSansCJK/i.test(l)&&/\byes\s+(yes|no)\s+yes\s+\d+\s+\d+\s*$/.test(l)),'source embedded Japanese font');
+  diagnostic('JAPANESE_SOURCE','GEOMETRY');
   const jpGeometry=await page.evaluate(async bytes=>{
     const doc=await globalThis.PDFLib.PDFDocument.load(Uint8Array.from(bytes),{updateMetadata:false});
     return doc.getPages().map(p=>{const r=p.getCropBox();return [r.x,r.y,r.x+r.width,r.y+r.height];});
   },Array.from(japanesePdf));
   assert.equal(jpGeometry.length,2);
   assert.deepEqual(jpGeometry[0],jpGeometry[1]);
-  await singleCase({buffer:japanesePdf,crop:jpGeometry[0],japanese:true,independent:true});
-  await singleCase({tail:' 1 0 0 1 -55 0 cm q'},true);
-  await singleCase({annotation:true});
+  diagnostic('JAPANESE_SOURCE','PASS');
+  await singleCase('JAPANESE',{buffer:japanesePdf,crop:jpGeometry[0],japanese:true,independent:true});
+  await singleCase('OUTSIDE',{tail:' 1 0 0 1 -55 0 cm q'},true);
+  await singleCase('ANNOTATION',{annotation:true});
   console.log('STEP 8 additional: rotated open path export, out-of-region changes refused, title bar error, active annotation refused: PASS');
   // Large synthetic roster: one page/student, all rows exist, only near rows rendered.
   await page.locator('#tab-import').click();await page.locator('#pages-per').fill('1');
