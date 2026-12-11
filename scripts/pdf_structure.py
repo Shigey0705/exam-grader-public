@@ -2,8 +2,8 @@
 import json
 import re
 
-BLOCKED_KEYS = frozenset('/A /AA /OpenAction /JS /JavaScript /AcroForm /XFA /EmbeddedFiles /EF /AF /RichMedia /Launch /URI /SubmitForm /ImportData /Collection /Names /Perms /Encrypt /OPI'.split())
-BLOCKED_NAMES = frozenset('/Crypt /JPXDecode /JBIG2Decode /JavaScript /Launch /GoTo /GoToR /GoToE /URI /SubmitForm /ImportData /Rendition /RichMedia /Movie /Sound /FileAttachment /EmbeddedFile /Filespec /Action /Widget /Link /Screen /3D /Named /Hide /SetOCGState /ResetForm /Thread /Trans /GoTo3DView'.split())
+BLOCKED_KEYS = frozenset('/A /AA /OpenAction /JS /JavaScript /AcroForm /XFA /EmbeddedFiles /EF /AF /RichMedia /Launch /URI /SubmitForm /ImportData /Collection /Names /Perms /Encrypt /OPI /OutputIntents'.split())
+BLOCKED_NAMES = frozenset('/Crypt /JPXDecode /JBIG2Decode /JavaScript /Launch /GoTo /GoToR /GoToE /URI /SubmitForm /ImportData /Rendition /RichMedia /Movie /Sound /FileAttachment /EmbeddedFile /Filespec /Action /Widget /Link /Screen /3D /Named /Hide /SetOCGState /ResetForm /Thread /Trans /GoTo3DView /ICCBased'.split())
 
 
 def check_structure(raw):

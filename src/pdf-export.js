@@ -17,7 +17,7 @@ function rejectActivePdf(doc){
   function walk(obj,depth=0){
     if(!obj||seen.has(obj))return;
     if(depth>100||++count>1000000)throw Error('PDF構造が複雑すぎます');
-    if(obj instanceof L.PDFName){if(blockedNames.has(obj.decodeText()))throw Error('未対応または危険なPDF要素：'+obj.decodeText());return;}
+    if(obj instanceof L.PDFName){if(obj.decodeText()==='ICCBased')throw Error('ICCカラープロファイルは未対応です');if(blockedNames.has(obj.decodeText()))throw Error('未対応または危険なPDF要素：'+obj.decodeText());return;}
     if(obj instanceof L.PDFRef)return; // all indirect objects are scanned separately
     seen.add(obj);
     if(obj instanceof L.PDFDict){
@@ -28,7 +28,7 @@ function rejectActivePdf(doc){
         const filter=obj.lookup(L.PDFName.of('Filter'));const filters=filter instanceof L.PDFArray?filter.asArray():[filter];
         if(filters.some(f=>f instanceof L.PDFName&&['JPXDecode','JBIG2Decode','Crypt'].includes(f.decodeText())))throw Error('未対応の画像形式');
       }
-      for(const [k,v] of obj.entries()){const key=k.decodeText();if(key==='Annots'){const a=doc.context.lookup(v);if(a instanceof L.PDFArray&&a.size()===0)continue;}if(blockedKeys.has(key))throw Error('未対応または危険なPDF要素：'+key);walk(v,depth+1);}
+      for(const [k,v] of obj.entries()){const key=k.decodeText();if(key==='OutputIntents')throw Error('ICC出力インテントは未対応です');if(key==='Annots'){const a=doc.context.lookup(v);if(a instanceof L.PDFArray&&a.size()===0)continue;}if(blockedKeys.has(key))throw Error('未対応または危険なPDF要素：'+key);walk(v,depth+1);}
     }else if(obj instanceof L.PDFArray){for(let i=0;i<obj.size();i++)walk(obj.get(i),depth+1);}
     else if(obj.dict instanceof L.PDFDict){if(['F','FFilter','FDecodeParms'].some(k=>obj.dict.has(L.PDFName.of(k))))throw Error('外部ストリームは未対応です');walk(obj.dict,depth+1);}
   }
