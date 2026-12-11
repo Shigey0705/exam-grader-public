@@ -42,8 +42,8 @@ function sheet(count,first=1){
   objects[1]='<< /Type /Pages /Kids ['+kids.join(' ')+'] /Count '+count+' >>';
   return serialize(objects);
 }
-function invalidPdf({catalog='',page='',streamExtra='',image='',width=200,height=160,version='1.4'}={}){
-  return serialize(['<< /Type /Catalog /Pages 2 0 R '+catalog+' >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+width+' '+height+'] /Resources << '+(image?'/XObject << /Im1 5 0 R >>':'')+' >> /Contents 4 0 R '+page+' >>',stream(streamExtra,ascii('0 0 0 rg 20 20 20 20 re f')), ...(image?[stream(image,ascii('x'))]:[])],version);
+function invalidPdf({catalog='',page='',streamExtra='',image='',extraObjects=[],width=200,height=160,version='1.4'}={}){
+  return serialize(['<< /Type /Catalog /Pages 2 0 R '+catalog+' >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+width+' '+height+'] /Resources << '+(image?'/XObject << /Im1 5 0 R >>':'')+' >> /Contents 4 0 R '+page+' >>',stream(streamExtra,ascii('0 0 0 rg 20 20 20 20 re f')), ...(image?[stream(image,ascii('x'))]:[]),...extraObjects],version);
 }
 function manySmallPages(count){
   const kids=Array.from({length:count},(_,i)=>(i+4)+' 0 R');
@@ -87,6 +87,8 @@ try{
     ['oversize-image',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 5000 /Height 5000 /ColorSpace /DeviceGray /BitsPerComponent 8'})],
     ['jpx',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode'})],
     ['jbig2',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode'})],
+    ['icc-based',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace [/ICCBased 6 0 R] /BitsPerComponent 8',extraObjects:[stream('/N 3 /Alternate /DeviceRGB',Buffer.alloc(132))]})],
+    ['icc-output-intent',invalidPdf({catalog:'/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /OutputConditionIdentifier (Synthetic) /DestOutputProfile 5 0 R >>]',extraObjects:[stream('/N 3 /Alternate /DeviceRGB',Buffer.alloc(132))]})],
     ['huge-page',invalidPdf({width:12000,height:160})]
   ];
   // Valid composite page geometry: import acceptance only, not output verification.
@@ -101,6 +103,8 @@ try{
     await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('取り込み失敗')&&!document.querySelector('#answers').disabled);
     assert.equal(await page.locator('#student-list tr').count(),1);
     assert.match(await page.locator('#student-list tr').first().innerText(),/baseline\.pdf/);
+    if(name==='icc-based')assert.match(await page.locator('#import-status').innerText(),/ICCカラープロファイルは未対応/);
+    if(name==='icc-output-intent')assert.match(await page.locator('#import-status').innerText(),/ICC出力インテントは未対応/);
     console.log('Rejected synthetic PDF:',name,await page.locator('#import-status').innerText());
   }
   await page.locator('#tab-exam').click();
