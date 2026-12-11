@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {BUNDLES,auditPayload} from './audit-inventory.mjs';
+import {verifyUpstreamAssets} from './audit-upstream-assets.mjs';
 const root=process.argv[2];
 const html=readFileSync('dist/index.html','utf8');
 const start=html.indexOf('const embedded = '),end=html.indexOf(';\n',start);
@@ -22,6 +23,8 @@ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>',
 for(const p of notices){const bytes=readFileSync(join(root,p));assert.ok(bytes.length>0&&html.includes(escape(bytes.toString('utf8'))),'missing or empty notice '+p);inventory.push({path:p,bytes:bytes.length,sha256:sha(bytes),notice:true});}
 const extraNotices=[['licenses/pdfjs-external-notices.txt','licenses/pdfjs-external-notices.txt'],['audit-candidate-notices.txt',join(root,'audit-candidate-notices.txt')]];
 for(const [path,file] of extraNotices){const bytes=readFileSync(file);assert.ok(bytes.length>0&&html.includes(escape(bytes.toString('utf8'))),'missing or empty supplemental notice '+path);inventory.push({path,bytes:bytes.length,sha256:sha(bytes),notice:true});}
+const upstreamAssets=verifyUpstreamAssets(root,inventory,readFileSync('licenses/pdfjs-assets.tsv','utf8'));
+console.log('UPSTREAM ASSET MATCH',JSON.stringify(upstreamAssets));
 const provenance=JSON.parse(readFileSync(join(root,'license-candidates-report.json'),'utf8'));
 const jszip=readFileSync(join(root,BUNDLES.jszip));
 const jszipBlob=createHash('sha1').update('blob '+jszip.length+'\0').update(jszip).digest('hex');
@@ -39,7 +42,7 @@ for(const path of bundles){
   const external=sources.filter(s=>/node_modules|vendor|third_party|external|pako|upng|tslib|standard.font/i.test(s));
   maps.push({path,count:sources.length,sources,external,status:'inventory only; provenance and licenses unresolved'});
 }
-const report={htmlSha256:sha(Buffer.from(html)),inventory,packages,maps,provenance,completeLicenseAudit:false};
+const report={htmlSha256:sha(Buffer.from(html)),inventory,packages,maps,provenance,upstreamAssets,completeLicenseAudit:false};
 writeFileSync('dist/bundle-inventory.json',JSON.stringify(report,null,2)+'\n');
 for(const x of inventory)console.log('BUNDLE',x.path,x.bytes,x.sha256);
 console.log('PACKAGE METADATA',JSON.stringify(packages));
