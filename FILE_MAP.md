@@ -21,3 +21,5 @@
 - docs/BACKUP.md / EXPORT.md / QUESTION_VIEW.md / SCORING.md / TEMPLATE.md: 当時の機能設計記録
 - THIRD_PARTY_NOTICES.md / licenses/: 外部ライセンス通知
 - DEPLOYMENT.md: ビルド・保管・承認方針
+- release/control.json / scripts/release-policy.mjs / tests/release-policy.test.mjs: 公開ロック・承認形式検査・拒否テスト
+- docs/RELEASE_MANAGEMENT.md: Releases管理仕様と後続の安全条件
