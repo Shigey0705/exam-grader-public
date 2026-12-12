@@ -18,9 +18,15 @@ function refreshExportStudents(){
   if(Array.from(select.options).some(o=>o.value===previous))select.value=previous;
   updateExportControls();
 }
+const downloadNameCounts=new Map();
+function userDownloadName(canonical){
+  const subject=$('subject').value,exam=$('exam-name').value,now=new Date();
+  const base=formatDownloadName(subject,exam,canonical,now);if(base===canonical)return canonical;
+  const count=(downloadNameCounts.get(base)||0)+1;downloadNameCounts.set(base,count);return formatDownloadName(subject,exam,canonical,now,count);
+}
 function downloadExport(bytes,name,type){
   const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=el('a');
-  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  a.href=url;a.download=userDownloadName(name);a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 function exportStudentReady(i){
   const s=state.students[i];

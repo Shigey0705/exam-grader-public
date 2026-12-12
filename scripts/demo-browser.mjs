@@ -16,8 +16,21 @@ try{
  await page.locator('#demo-start').click();await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
  assert.equal(await page.locator('#grade-list tr').count(),3);
  assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
+ // Explicit identical-layout entry uses the model as the shared source; no inference.
+ await page.locator('#tab-setup').click();await page.locator('#same-layout').check();
+ await page.waitForFunction(()=>document.querySelector('#preview-doc').value==='m'&&document.querySelector('#preview-status').textContent==='ページ 1 / 1'&&!document.querySelector('#preview-doc').disabled);
+ await page.locator('#question-select').selectOption('q-1');await page.locator('#region-kind').selectOption('answer');
+ await page.locator('#preview-fit').click();await page.locator('#preview-minus').click();await page.locator('#preview-minus').click();
+ const canvas=page.locator('#pdf-preview');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
+ await page.mouse.move(box.x+box.width*45/595,box.y+box.height*142/842);await page.mouse.down();await page.mouse.move(box.x+box.width*380/595,box.y+box.height*302/842,{steps:4});await page.mouse.up();
+ await page.locator('#region-save').click();assert.match(await page.locator('#template-status').innerText(),/更新しました/);
+ await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+ await page.locator('#template-transfer summary').click();const shared=JSON.parse(readFileSync(await (await download('#template-save')).path()));await page.locator('#template-transfer summary').click();
+ assert.deepEqual(shared.questions[0].regions.answer,shared.questions[0].regions.model);assert.ok(shared.questions[0].regions.answer.rect[0]>40&&shared.questions[0].regions.answer.rect[0]<50);
+ await page.locator('#tab-grade').click();assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
  for(let i=0;i<3;i++)await page.getByRole('checkbox',{name:'本人照合 '+(i+1),exact:true}).check();
  await page.locator('#grade-start').click();
+ assert.equal(await page.locator('#grade-list .review-check').count(),0);assert.equal(await page.locator('#grade-select-heading').innerText(),'選択');
  const row=i=>page.locator('#grade-list tr').nth(i);
  for(let q=0;q<2;q++){
   await page.locator('#grade-question').selectOption('q-'+(q+1));
@@ -31,12 +44,12 @@ try{
  await row(2).focus();
  const [saved]=await Promise.all([page.waitForEvent('download'),page.keyboard.press('Control+s')]);
  const checkpoint=readFileSync(await saved.path());
- assert.equal(saved.suggestedFilename(),'grading-backup.zip');
+ assert.match(saved.suggestedFilename(),/-完全バックアップ-\d{12}(?:-\d+)?\.zip$/);
  await page.locator('#tab-results').click();
  assert.match(await page.locator('#results-summary').innerText(),/3 \/ 3 人採点完了/);
  for(const [i,total] of [10,7,5].entries())assert.equal(await page.locator('#results-list tr').nth(i).locator('td').nth(2).innerText(),String(total));
  const csv=await download('#export-csv'),csvText=readFileSync(await csv.path(),'utf8');assert.ok(csvText.includes('"0001"')&&csvText.includes('"0003"'));
- const zip=await download('#export-zip');assert.equal(zip.suggestedFilename(),'graded-answers.zip');
+ const zip=await download('#export-zip');assert.match(zip.suggestedFilename(),/-採点済み答案-\d{12}(?:-\d+)?\.zip$/);
  await page.locator('#tab-exam').click();assert.equal(await page.locator('#demo-start').isDisabled(),true);
  const accept=d=>d.accept();page.on('dialog',accept);await page.reload();page.off('dialog',accept);
  await page.locator('#synthetic').check();await page.locator('#restore-zip').setInputFiles({name:'grading-backup.zip',mimeType:'application/zip',buffer:checkpoint});

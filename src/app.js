@@ -9,6 +9,8 @@ function tab(name){
   updateTitleError();
   if(name==='grade')openGradeView();
   if(name==='results')renderScoreResults();
+  if(name==='setup'&&!preview)schedulePreview();
+  else if(name!=='setup'){clearTimeout(previewTimer);previewTimer=null;previewPending=false;}
 }
 for(const t of tabs)$('tab-'+t).onclick=()=>tab(t);
 $('to-import').onclick=()=>tab('import');$('to-setup').onclick=()=>tab('setup');
@@ -59,12 +61,13 @@ function updateControls(){
   $('roster-file').disabled=!enabled||scorebook.locked();
   for(const id of ['answers','model','mode'])$(id).disabled=!enabled;
   $('pages-per').disabled=!enabled||$('mode').value!=='combined';
-  $('show-page').disabled=!enabled||$('preview-doc').options.length===0;
+  for(const id of ['preview-minus','preview-fit','preview-plus'])$(id).disabled=!enabled||!$('preview-doc').options.length;
   $('preview-doc').disabled=state.busy;$('preview-page').disabled=state.busy;
   $('synthetic').disabled=state.busy||state.answers.length>0||!!state.model;updateTemplateControls();updateScoreLocks();updateScoreControls();updateExportControls();updateBackupControls();updateReviewControls();updateDemoControls();
   for(const control of $('roster-list').querySelectorAll('input'))control.disabled=state.busy||scorebook.locked();
   updateGradeReviewCount();
   if(!$('panel-grade').hidden&&!state.busy&&!gradeOpen)openGradeView();
+  if(!state.busy&&previewPending)queuePreview();
 }
 function validateIds(){
   const ids=state.students.map(s=>s.id.trim()).filter(Boolean);
@@ -91,6 +94,7 @@ function renderLists({geometry=true}={}){
   $('model-summary').textContent=state.model?state.model.name+' / '+state.model.doc.numPages+' ページ':'未取り込み';
   renderScoreResults();
   if(!geometry){renderRoster();validateIds();refreshReviewControls();updateControls();return;}
+  $('same-layout').checked=false;
   $('preview-doc').replaceChildren();
   const add=(v,label)=>{const o=el('option',label);o.value=v;$('preview-doc').append(o);};
   state.answers.forEach((x,i)=>add('a'+i,'答案 '+(i+1)+'：'+x.name));
@@ -143,18 +147,41 @@ async function importModel(file){
 }
 $('answers').onchange=()=>{const files=Array.from($('answers').files);$('answers').value='';if(files.length)void importAnswers(files);};
 $('model').onchange=()=>{const file=$('model').files[0];$('model').value='';void importModel(file);};
-function clearPage(){clearTemplatePreview();$('pdf-preview').width=0;$('pdf-preview').height=0;status('preview-status','ページを表示してください');}
-$('preview-doc').onchange=()=>{$('preview-page').value='1';clearPage();};$('preview-page').oninput=clearPage;
-$('show-page').onclick=async()=>{
+let previewTimer=null,previewScale=100,previewPending=false;
+function clearPage(){clearTemplatePreview();$('pdf-preview').width=0;$('pdf-preview').height=0;status('preview-status','表示待ち');}
+function schedulePreview(){
+  clearTimeout(previewTimer);previewTimer=null;clearPage();
+  previewPending=!$('panel-setup').hidden&&!!$('preview-doc').options.length;
+  queuePreview();
+}
+function queuePreview(){
+  if(!previewPending||previewTimer!==null||state.busy||$('panel-setup').hidden)return;
+  previewTimer=setTimeout(()=>{
+    previewTimer=null;
+    if(state.busy||$('panel-setup').hidden)return;
+    previewPending=false;void showSelectedPage();
+  },120);
+}
+function setPreviewScale(value){
+  previewScale=Math.max(50,Math.min(200,value));
+  $('pdf-preview').parentElement.style.setProperty('--preview-scale',String(previewScale/100));
+  $('preview-scale').textContent=previewScale+'%';
+}
+$('preview-minus').onclick=()=>setPreviewScale(previewScale-25);
+$('preview-plus').onclick=()=>setPreviewScale(previewScale+25);
+$('preview-fit').onclick=()=>setPreviewScale(100);
+$('preview-doc').onchange=()=>{$('preview-page').value='1';schedulePreview();};
+$('preview-page').oninput=schedulePreview;
+async function showSelectedPage(){
   if(state.busy)return;
   clearTemplatePreview();
   const key=$('preview-doc').value,record=key==='m'?state.model:state.answers[Number(key.slice(1))],n=Number($('preview-page').value);
   if(!record||!Number.isInteger(n)||n<1||n>record.doc.numPages){status('preview-status','ページ番号が範囲外です',true);return;}
-  state.busy=true;updateControls();
-  try{status('preview-status','表示中');const view=await previewPdf(record,n,$('pdf-preview'));setTemplatePreview(key,n,record,view);status('preview-status','ページ '+n+' / '+record.doc.numPages);}
+  beginOperation();state.busy=true;updateControls();
+  try{status('preview-status','表示中');const view=await previewPdf(record,n,$('pdf-preview'));checkOperation();setTemplatePreview(key,n,record,view);status('preview-status','ページ '+n+' / '+record.doc.numPages);}
   catch(e){$('pdf-preview').width=0;$('pdf-preview').height=0;status('preview-status','表示失敗：'+String(e.message||e),true);}
   finally{endOperation();state.busy=false;updateControls();}
-};
+}
 try{await initPdf();state.ready=true;status('import-status','架空データ専用の確認にチェックして開始してください');}
 catch(e){status('import-status','PDFエンジン起動失敗',true);}
 initRosterUI();initTemplateUI();initGradeUI();initScoreUI();initExportUI();initBackupUI();initReviewUI();initDemoUI();renderLists();updateControls();

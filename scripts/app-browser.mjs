@@ -69,11 +69,11 @@ try{
   assert.match(await page.locator('#import-status').innerText(),/重複/);
   await page.locator('#student-list input').nth(0).fill('0007');
   await page.locator('#student-list input').nth(1).fill('0008');
-  await page.locator('#to-setup').click();await page.locator('#preview-doc').selectOption('m');await page.locator('#show-page').click();
+  await page.locator('#to-setup').click();await page.locator('#preview-doc').selectOption('m');
   await page.waitForFunction(()=>document.querySelector('#preview-status').textContent==='ページ 1 / 1');
   const pixel=await page.locator('#pdf-preview').evaluate(c=>Array.from(c.getContext('2d').getImageData(40,130,1,1).data));
   assert.ok(pixel[0]<30&&pixel[1]<30&&pixel[2]<30,'rendered fixture black area');
-  await page.locator('#preview-page').fill('2');await page.locator('#show-page').click();
+  await page.locator('#preview-page').fill('2');await page.waitForFunction(()=>document.querySelector('#preview-status').textContent.includes('範囲外'));
   assert.match(await page.locator('#preview-status').innerText(),/範囲外/);
   // STEP 5: template creation with real pointer events, including a page in student 2.
   await page.locator('#question-label').fill('問1');
@@ -92,19 +92,21 @@ try{
   assert.equal(await page.locator('#question-rubric').inputValue(),'立式3点・計算2点');
   async function show(key,n){
     await page.locator('#preview-doc').selectOption(key);await page.locator('#preview-page').fill(String(n));
-    await page.locator('#show-page').click();
     await page.waitForFunction(n=>document.querySelector('#preview-status').textContent.startsWith('ページ '+n+' / '),n);
-    await page.waitForFunction(()=>!document.querySelector('#show-page').disabled);
+    await page.waitForFunction(()=>!document.querySelector('#preview-doc').disabled);
   }
   async function drag(kind,x,y,X,Y,reverse=false,save=true){
     await page.locator('#region-kind').selectOption(kind);
+    await page.locator('#preview-fit').click();await page.locator('#preview-minus').click();await page.locator('#preview-minus').click();
     const c=page.locator('#pdf-preview');await c.scrollIntoViewIfNeeded();const b=await c.boundingBox();
+    // Fit the page for full-page pointer fixtures. Separate zoom alignment checks below.
     const a={x:b.x+x*b.width,y:b.y+y*b.height},z={x:b.x+X*b.width,y:b.y+Y*b.height};
     const p=reverse?z:a,q=reverse?a:z;
     await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(q.x,q.y,{steps:4});await page.mouse.up();
     if(save){await page.locator('#region-save').click();assert.match(await page.locator('#template-status').innerText(),/更新しました/);}
     else assert.equal(await page.locator('#region-save').isDisabled(),true);
   }
+  await page.locator('#same-layout').click();assert.equal(await page.locator('#same-layout').isChecked(),false);assert.match(await page.locator('#template-status').innerText(),/ページ数が一致/);
   await show('a0',3);
   await drag('studentId',.05,.05,.3,.15);
   await drag('name',.35,.05,.65,.15,true);
@@ -121,7 +123,7 @@ try{
   await page.locator('#template-transfer summary').click();
   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#template-save').click()]);
   await page.locator('#template-transfer summary').click();
-  assert.equal(download.suggestedFilename(),'grading-template.json');
+  assert.match(download.suggestedFilename(),/-採点設定-\d{12}(?:-\d+)?\.json$/);
   const data=readFileSync(await download.path()),t=JSON.parse(data);
   assert.deepEqual(Object.keys(t).sort(),['questions','regions','schemaVersion']);
   assert.equal(t.regions.name.page,1);assert.equal(t.questions[0].regions.answer.page,2);assert.equal(t.questions[0].regions.model.page,1);
@@ -282,6 +284,7 @@ try{
   await page.locator('#score-undo').click();assert.equal(await mark(0).innerText(),'○ 5点');
   await scoreRow(1).getByRole('button',{name:'未採点に戻す',exact:true}).click();assert.equal(await mark(1).innerText(),'未採点');
   await page.locator('#score-undo').click();assert.equal(await mark(1).innerText(),'×');
+  await scoreRow(1).focus();await page.keyboard.press('Control+y');assert.equal(await mark(1).innerText(),'未採点');await page.keyboard.press('Control+z');assert.equal(await mark(1).innerText(),'×');
   await page.locator('#tab-results').click();
   assert.match(await page.locator('#results-list tr').first().innerText(),/未確定/);
   await page.locator('#tab-import').click();
@@ -305,7 +308,8 @@ try{
   assert.equal(await page.locator('#export-zip').isDisabled(),true);
   async function exportDownload(selector,name){
     let d;try{[d]=await Promise.all([page.waitForEvent('download',{timeout:15000}),page.locator(selector).click()]);}catch(e){throw Error('Download '+selector+' failed: '+await page.locator('#results-status').textContent()+' / '+await page.locator('#backup-status-results').textContent(),{cause:e});}
-    assert.equal(d.suggestedFilename(),name);return await d.path();
+    const suffix={'grades.csv':/-成績一覧-\d{12}(?:-\d+)?\.csv$/,'grading.json':/-採点途中-\d{12}(?:-\d+)?\.json$/,'grading-backup.zip':/-完全バックアップ-\d{12}(?:-\d+)?\.zip$/,'graded-answers.zip':/-採点済み答案-\d{12}(?:-\d+)?\.zip$/}[name]??/-採点済み答案-(?:[A-Za-z0-9_-]+-)?\d{3}-\d{12}(?:-\d+)?\.pdf$/;
+    assert.match(d.suggestedFilename(),suffix);return await d.path();
   }
   const csvIncomplete=readFileSync(await exportDownload('#export-csv','grades.csv'));
   assert.deepEqual([...csvIncomplete.subarray(0,3)],[239,187,191]);
@@ -415,23 +419,24 @@ try{
     await page.locator('#tab-import').click();
     await desktopControls(['roster-file','mode','pages-per','answers','model','to-setup']);
     await page.locator('#tab-setup').click();
-    await desktopControls(['preview-doc','preview-page','show-page','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','template-check']);
+    await desktopControls(['preview-doc','preview-page','preview-minus','preview-fit','preview-plus','same-layout','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','template-check']);
     // The visual overlay must remain exactly aligned with the rendered canvas.
     await page.locator('#preview-doc').selectOption('m');
     await page.locator('#preview-page').fill('1');
-    await page.locator('#show-page').click();
     await page.waitForFunction(()=>document.querySelector('#preview-status').textContent.startsWith('ページ 1 / '));
-    await page.waitForFunction(()=>!document.querySelector('#show-page').disabled);
+    await page.waitForFunction(()=>!document.querySelector('#preview-doc').disabled);
     const aligned=await page.evaluate(()=>{
       const c=document.getElementById('pdf-preview'),a=c.getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();
       return a.width>0&&a.height>0&&['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1)&&Math.abs(a.width/a.height-c.width/c.height)<.01;
     });
     assert.ok(aligned,'preview overlay and aspect ratio');
+    await page.locator('#preview-fit').click();await page.locator('#preview-plus').click();
+    assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');await page.locator('#preview-fit').click();
     await page.locator('#tab-grade').click();
     await page.locator('#grade-review').click();
     await desktopControls(['identity-prev','identity-match','identity-mismatch','grade-review-count','grade-start','grade-scroll']);
     await page.locator('#grade-start').click();
-    await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','desk-save','desk-pdf','desk-zip','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','grade-scroll']);
+    await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','desk-save','desk-pdf','desk-zip','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','score-redo','grade-scroll']);
     const row=scoreRow(0);
     await row.focus();await ready(answer(0));
     const layout=await page.evaluate(()=>{

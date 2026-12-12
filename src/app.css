@@ -585,3 +585,22 @@ body { background:#eef3f8; color:#172b4d; }
  .top { grid-template-columns:minmax(0,1fr) minmax(7rem,13rem) auto auto; }
  .top nav { grid-row:2; grid-column:1/-1; }
 }
+
+/* Preview: the single wrapper owns scale and overlay; overflow is local to the PDF pane. */
+#panel-setup .preview { container-type:inline-size; text-align:left; }
+#panel-setup .canvas-wrap { display:block; width:calc(100% * var(--preview-scale,1)); max-width:none; margin-inline:auto; }
+#panel-setup #pdf-preview { width:100%; height:auto; max-width:none; max-height:none; margin:0; }
+.preview-zoom-controls { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+.preview-zoom-controls button { font-size:12px; }
+#preview-scale { font-size:12px; font-variant-numeric:tabular-nums; }
+.same-layout-control { grid-column:1/-1; font-size:12px; padding:4px 6px; border:1px solid #b8cce3; border-radius:6px; background:#f4f8fd; }
+@media(min-width:1240px) and (min-height:760px) {
+  .preview-controls { grid-template-columns:auto minmax(0,1fr) auto 4rem; }
+  .preview-zoom-controls { grid-column:1/-1; }
+  #panel-setup > .columns > .panel:last-child { gap:2px 6px; }
+  #panel-setup .section-heading { padding:2px 0; }
+  #panel-setup .same-layout-control { margin:2px 0; }
+}
+
+#results-table.results-hide-names th:first-child { z-index:3; }
+#panel-setup .preview { scrollbar-gutter:stable; }
