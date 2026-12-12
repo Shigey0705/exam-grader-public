@@ -13,7 +13,7 @@
 
 ## 承認回数の削減
 1. 独立して実施できる静的調査、修正案、ローカル架空テスト、文書レビューを可能な限りまとめる。変更は承認済みSPECの範囲内。複雑なL3差分は小PRを用い、複数PRの承認はまとめて依頼できる。失敗・不一致の処理は既存の停止規則に従う。
-2. 承認済み差分・SHA・必要CIを確認して明示承認後にSquash merge。統合監査は別途承認された手動起動のみ、可能な限り1回に集約。foundationの5分制限、offline-browserの10分制限（PR #14で承認済み変更案）、読み取り権限・ログ削除を維持。CI未実行は個別に承認された例外が必要。
+2. 承認済み差分・SHA・必要CIを確認して明示承認後にSquash merge。2026-12-12以降はマージを起点として統合監査を自動実行し、個別起動承認は不要。foundationの5分制限、offline-browserの10分制限、読み取り権限・ログ削除を維持。PRのCI未実行は従来どおり個別に承認された例外が必要。失敗・skip・不一致時は停止。
 3. 独立レビューと架空データの実機検証をまとめて実施し、各Rの証拠を示して明示承認。全R承認後も公開実装・ロック解除・正式配布は別途必要な承認を省略しない。
 
 ## 実機レビュー（今は実行不可）
@@ -85,3 +85,10 @@ qpdf JSON v2仕様 https://qpdf.readthedocs.io/en/stable/json.html に基づき�
 - R3: [GHSA-vrqm-gvq7-rrwh](https://github.com/advisories/GHSA-vrqm-gvq7-rrwh) は別パッケージ@pdfme/pdf-libの報告。固定 [pdf-lib v1.17.1 DecodeStream.ts](https://github.com/Hopding/pdf-lib/blob/v1.17.1/src/core/streams/DecodeStream.ts) (blob 62dda11ceb9bf243e8401ebfa4bfb54716def826) に上限なしのバッファ拡張を確認。PDFObjectStreamParser/ByteStreamはオブジェクトストリームを展開し、現行openPdfはPDFDocument.load後にrejectActivePdfを呼ぶ。100MiB入力上限と後段画像寸法検査だけでは展開上限を保証しない。実攻撃fixtureは生成・実行せず、当該版へのCVE適用を断定しない。依存置換・隔離等は別設計と承認が必要。[issue #1773](https://github.com/Hopding/pdf-lib/issues/1773) は未トリアージ、到達性未確定。
 - R4: 固定 [ICC実装](https://github.com/mozilla/pdf.js/blob/0a4153349dc473ba950fc17941c5ca7eda43c1de/src/core/icc_colorspace.js) はuseWasm/wasmUrl依存、colorspace_utils.jsは代替色空間へフォールバック可能。現行useWasm:false・通信禁止でICC色忠実性を保証できないため、解析済みPDF辞書/配列内のICCBased名・OutputIntentsキーを共通検査で明示拒否し独立構造検査も同様に拒否。PDF/A等も拒否し得る。ICCマーカー付き架空PDF2件で拒否と既存答案維持を検査、実ICC色変換や有効プロファイルの再現試験ではない。ユーザーガイド記載。
 - V8構文確認（ブラウザ試験はimport除外・asyncラップ）と共通拒否関数モック6件は成功。実pdf-lib、ブラウザ、Python自己テスト、統合CI未実行。全R OPEN、LOCKED、固定依存・workflow不変。実機は保留。取得済みHTMLはSHA-256未確認。更新版生成はマージと新規監査の承認・成功後のみ。公開、Codex、課金なし。
+
+
+## 自動統合監査への移行（2026-12-12）
+- ユーザー承認に基づき、統合監査の個別起動承認・手動Run workflowを廃止する。承認済み差分とHead SHAに対するSquash mergeの明示承認は従来どおり必要。GitHubの [pull_request closed/merged](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#running-your-pull_request-workflow-when-a-pull-request-merges) を使用し、pull_request_targetやpush、workflow_dispatchは使用しない。
+- 対象はこの公開リポジトリの同一repo PR、mainへのmerged=true、actor/triggering_actor/merged_byが所有者、初回試行のみ。checkoutをイベントのmerge_commit_shaに固定し、GITHUB_SHA、実HEAD、単一親とbase.sha、LOCKEDを検査する。条件不一致はskipまたは失敗であり合格ではない。GitHubイベントはチャット上の承認を証明せず、単一コミットのrebaseとsquashを完全には区別できないため、所有者の明示承認・Squash merge限定運用は必須。リポジトリのmerge方式設定は変更しない。
+- 既存の無料標準ランナー、contents:read、固定checkout、認証永続化なし、5/10分上限、全既存テストとalways削除、正式版生成拒否は維持。自動マージや再試行、成果物公開、書き込み権限は導入しない。失敗・skip・不一致なら後続工程停止、次の無関係なマージを行わない運用。管理者による手動操作や別マージを技術的に全面阻止するものではない。
+- ローカルPyYAML BaseLoaderで構文・既存検査コマンドの同一性、bash -nで8ブロック、条件のモデル14件、実Git一時repo上でSHA/親/ロック条件7件（ロック関数は模擬）、新規ワークフロー固定ハッシュ/改変検知Node単体22件を確認。GitHub式の実評価や実Actionsは未実施。正式配布用の手動模擬workflowと過去の手動実行用模擬証拠は変更しない。今回のPRのマージ後に新しい自動監査を初めて実証する。PR #20のICC変更も同時に検査する。全R OPEN、LOCKED。
