@@ -250,8 +250,8 @@ try{
   assert.equal(await focusedStudent(),'0');
   await page.keyboard.press('p');assert.match(await page.locator('#grade-meta').innerText(),/問1.*5点/);
   assert.equal(await focusedStudent(),'0');
-  await page.getByRole('checkbox',{name:'一括選択 1',exact:true}).check();
-  await page.getByRole('checkbox',{name:'一括選択 2',exact:true}).check();
+  await page.getByRole('checkbox',{name:'選択 1',exact:true}).check();
+  await page.getByRole('checkbox',{name:'選択 2',exact:true}).check();
   page.once('dialog',d=>d.accept());await page.locator('#batch-full').click();
   assert.equal(await mark(0).innerText(),'○ 5点');assert.equal(await mark(1).innerText(),'○ 5点');
   await page.locator('#score-undo').click();await page.locator('#score-undo').click();
@@ -294,9 +294,12 @@ try{
   await page.locator('#tab-grade').click();await page.locator('#grade-next').click();
   await full(0,3).click();
   await page.locator('#tab-results').click();
-  assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
-  assert.match(await page.locator('#results-list tr').first().innerText(),/思考・判断・表現：5 \/ 5/);
-  assert.match(await page.locator('#results-list tr').first().innerText(),/知識・技能：3 \/ 3/);
+  assert.equal(await page.locator('#results-list tr').first().locator('td').nth(2).innerText(),'8');
+  assert.match(await page.locator('#results-head').innerText(),/思考・判断・表現[\s\S]*満点 5/);
+  assert.equal(await page.locator('#results-list tr').first().locator('td').nth(3).innerText(),'5');
+  assert.match(await page.locator('#results-head').innerText(),/知識・技能[\s\S]*満点 3/);
+  assert.equal(await page.locator('#results-list tr').first().locator('td').nth(4).innerText(),'3');
+  assert.equal(await page.locator('#results-list tr').first().locator('td').nth(1).innerText(),'架空,名');
   assert.match(await page.locator('#results-list tr').nth(1).innerText(),/未確定/);
   // STEP 8: incomplete CSV and individual PDF of the completed student.
   assert.equal(await page.locator('#export-zip').isDisabled(),true);
@@ -349,7 +352,7 @@ try{
   await page.locator('#restore-answers').setInputFiles({name:'wrong.pdf',mimeType:'application/pdf',buffer:fixture(4,{rotation:90})});
   page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
   await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('SHA-256不一致'));
-  await page.locator('#tab-results').click();assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
+  await page.locator('#tab-results').click();assert.equal(await page.locator('#results-list tr').first().locator('td').nth(2).innerText(),'8');
   await page.locator('#tab-exam').click();
   const corrupted=Buffer.from(zipBackup);corrupted[40]^=1;
   await page.locator('#restore-zip').setInputFiles(zipInput(corrupted));
@@ -361,7 +364,7 @@ try{
   page.once('dialog',d=>d.accept());await page.locator('#restore-run-json').click();
   await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('synthetic render failure'));
   assert.match(await page.locator('#backup-status').innerText(),/現在の採点状態は保持/);
-  await page.locator('#tab-results').click();assert.match(await page.locator('#results-list tr').first().innerText(),/8 \/ 8/);
+  await page.locator('#tab-results').click();assert.equal(await page.locator('#results-list tr').first().locator('td').nth(2).innerText(),'8');
   await page.locator('#tab-exam').click();
   page.once('dialog',d=>d.accept());await page.evaluate(()=>{document.getElementById('restore-run-json').click();document.getElementById('operation-cancel').click();});
   await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('処理を中止'));
@@ -380,7 +383,7 @@ try{
   assert.equal(await mark(0).innerText(),'未採点');
   await full(0,3).click();await scoreRow(1).locator('input[type=number]').fill('1');await partial(1).click();
   await page.locator('#tab-results').click();
-  assert.match(await page.locator('#results-list tr').nth(1).innerText(),/1 \/ 8/);
+  assert.equal(await page.locator('#results-list tr').nth(1).locator('td').nth(2).innerText(),'1');
   assert.match(await page.locator('#results-summary').innerText(),/2 \/ 2 人採点完了/);
   assert.equal(await page.locator('#export-zip').isDisabled(),false);
 
