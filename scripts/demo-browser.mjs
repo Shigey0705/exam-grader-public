@@ -13,7 +13,7 @@ try{
  await page.locator('#synthetic').check();await page.waitForFunction(()=>!document.querySelector('#demo-files').disabled);
  const download=async selector=>{const [d]=await Promise.all([page.waitForEvent('download'),page.locator(selector).click()]);return d;};
  const inputs=await download('#demo-files');assert.equal(inputs.suggestedFilename(),'synthetic-inputs.zip');assert.ok(readFileSync(await inputs.path()).length>1000);
- await page.locator('#demo-start').click();await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
+ await page.locator('#demo-start').click();await page.waitForFunction(()=>!document.querySelector('#panel-identity').hidden);
  assert.equal(await page.locator('#grade-list tr').count(),3);
  assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
  // Explicit identical-layout entry uses the model as the shared source; no inference.

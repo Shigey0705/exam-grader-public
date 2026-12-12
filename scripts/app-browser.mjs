@@ -417,7 +417,7 @@ try{
     await page.locator('#tab-exam').click();
     await desktopControls(['exam-name','subject','synthetic','to-import','demo-start','backup-json','backup-zip','restore-run-json','restore-run-zip']);
     await page.locator('#tab-import').click();
-    await desktopControls(['roster-file','mode','pages-per','answers','model','to-setup']);
+    await desktopControls(['mode','pages-per','answers','model','to-setup']);
     await page.locator('#tab-setup').click();
     await desktopControls(['preview-doc','preview-page','preview-minus','preview-fit','preview-plus','same-layout','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','template-check']);
     // The visual overlay must remain exactly aligned with the rendered canvas.
@@ -433,8 +433,9 @@ try{
     await page.locator('#preview-fit').click();await page.locator('#preview-plus').click();
     assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');await page.locator('#preview-fit').click();
     await page.locator('#tab-grade').click();
-    await page.locator('#grade-review').click();
-    await desktopControls(['identity-prev','identity-match','identity-mismatch','grade-review-count','grade-start','grade-scroll']);
+    await page.locator('#tab-identity').click();
+    assert.equal(await page.locator('#panel-identity').isVisible(),true);
+    await desktopControls(['roster-file','identity-edit','identity-prev','identity-match','identity-mismatch','grade-review-count','grade-start','grade-scroll']);
     await page.locator('#grade-start').click();
     await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','desk-save','desk-pdf','desk-zip','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','score-redo','grade-scroll']);
     const row=scoreRow(0);
@@ -444,7 +445,7 @@ try{
       const list=rect('grade-scroll'),desk=rect('grade-desk');
       return {sideBySide:list.right<=desk.left,deskFits:desk.bottom<=innerHeight,listHeight:list.height,
         pageFits:document.documentElement.scrollHeight<=innerHeight&&document.documentElement.scrollWidth<=innerWidth,
-        tabsInHeader:!!document.getElementById('tabs').closest('header')};
+        tabsInHeader:document.getElementById('tabs').previousElementSibling?.tagName==='H1'};
     });
     assert.ok(layout.sideBySide&&layout.deskFits&&layout.pageFits&&layout.tabsInHeader);
     assert.ok(layout.listHeight>height*0.7);
@@ -644,7 +645,7 @@ try{
   page.on('dialog',acceptReload);await page.reload();page.off('dialog',acceptReload);await page.locator('#tab-import').click();assert.equal(await page.locator('#student-list tr').count(),0);
   await page.locator('#tab-exam').click();await page.locator('#synthetic').check();await page.locator('#demo-start').click();
   await page.locator('#grade-review-actions').waitFor({state:'visible'});
-  await page.locator('#tab-import').click();
+  await page.locator('#tab-identity').click();
   const rosterFile=async(name,buffer)=>{
     await page.locator('#roster-file').setInputFiles({name,mimeType:'application/octet-stream',buffer});
     await page.waitForFunction(()=>!document.querySelector('#roster-file').disabled);
@@ -657,7 +658,7 @@ try{
   assert.match(await page.locator('#title-error').innerText(),/出席 4 人／答案 3 件/);
   await page.locator('#tab-grade').click();
   assert.equal(await page.locator('#grade-start').isDisabled(),true);
-  await page.locator('#tab-import').click();
+  await page.locator('#tab-identity').click();
   const workbook=execFileSync('python3',['-c',[
     'import zipfile,io,sys',
     'b=io.BytesIO()',
@@ -672,15 +673,18 @@ try{
   await rosterFile('synthetic.xlsx',workbook);
   await page.getByText('名簿と欠席設定',{exact:true}).click();
   await page.getByRole('checkbox',{name:/0002 .*欠席/}).check();
+  await page.locator('#tab-import').click();
   const assignments=page.locator('#student-list select');
   const assigned=()=>assignments.evaluateAll(nodes=>nodes.map(n=>n.value));
   assert.deepEqual(await assigned(),['0001','0003','0004']);
   await assignments.first().selectOption('0004');
   assert.deepEqual(await assigned(),['0004','0003','0001']);
   await page.locator('#tab-grade').click();
-  await page.locator('#identity-match').click();
+  await page.locator('#identity-match').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.querySelector('#identity-match').disabled);
+  await scoreRow(0).focus();await page.keyboard.press('z');
   await page.locator('#identity-prev').click();
-  await page.locator('#identity-mismatch').click();
+  await scoreRow(0).focus();await page.keyboard.press('x');
   assert.equal(await page.locator('#panel-import').isVisible(),true);
   await page.locator('#tab-grade').click();
   assert.equal(await page.locator('#grade-start').isDisabled(),true);

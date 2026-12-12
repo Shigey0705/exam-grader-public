@@ -129,7 +129,7 @@ function openGradeView({review}={}){
   $('grade-count').textContent=(index+1)+' / '+template.questions.length+' 問・全 '+state.students.length+' 人';
   const missing=state.students.filter(s=>!s.id.trim()).length,dupes=validateIds();
   gradeStatus(missing||dupes?'学籍番号の未入力 '+missing+' 人・重複 '+dupes+' 種類。PDF取り込み画面で修正してください。':
-    gradeReview?'学籍番号と氏名欄の画像を見比べ、確認できたら「一致・次へ」を押してください。':'位置ずれや内容は目視で確認してください。');
+    gradeReview?'学籍番号と氏名欄の画像を見比べ、確認できたら Z（本人）、不一致なら X（修正）を押してください。':'位置ずれや内容は目視で確認してください。');
   if(!gradeReview){
     gradeModel=makeCrop($('grade-model-image'),'模範解答',state.model,q.regions.model.page,q.regions.model);
     gradeModel.wanted=true;enqueueCrop(gradeModel);
@@ -165,7 +165,14 @@ function openGradeView({review}={}){
         const previous=key==='arrowup'||(key==='enter'&&e.shiftKey);
         e.preventDefault();moveGradeStudent(row,previous?-1:1);return;
       }
-      if(gradeReview||e.shiftKey)return;
+      if(gradeReview){
+        if(!e.shiftKey&&(key==='z'||key==='x')&&!row.tr.hidden){
+          e.preventDefault();identityIndex=row.index;updateIdentityButtons();
+          $(key==='z'?'identity-match':'identity-mismatch').click();
+        }
+        return;
+      }
+      if(e.shiftKey)return;
       if(key==='n'||key==='p'){e.preventDefault();moveGradeQuestion(key==='n'?1:-1);return;}
       if(key===' '){e.preventDefault();openCropZoom(row.answer);return;}
       if(!scoreRowReady(row))return;
@@ -254,28 +261,29 @@ function moveGradeQuestion(delta){
 function updateIdentityButtons(){
   const row=gradeRows[identityIndex];
   $('identity-prev').disabled=!gradeReview||state.busy||identityIndex===0;
-  $('identity-match').disabled=!gradeReview||!row||!rowImagesReady(row);
-  $('identity-mismatch').disabled=!gradeReview||state.busy||!row;
+  $('identity-match').disabled=!gradeOpen||!gradeReview||!row||row.tr.hidden||!rowImagesReady(row);
+  $('identity-mismatch').disabled=!gradeOpen||!gradeReview||state.busy||!row||row.tr.hidden;
 }
 function initGradeUI(){
-  $('identity-prev').onclick=()=>{if(identityIndex>0){identityIndex--;openGradeView({review:true});}};
+  $('identity-edit').onclick=()=>tab('import');
+  $('identity-prev').onclick=()=>{if(gradeOpen&&gradeReview&&!state.busy&&identityIndex>0){identityIndex--;openGradeView({review:true});}};
   $('identity-match').onclick=()=>{
     const row=gradeRows[identityIndex];
-    if(!gradeReview||!row||!rowImagesReady(row))return;
+    if(!gradeReview||!row||row.tr.hidden||!rowImagesReady(row))return;
     state.students[identityIndex].reviewed=true;markBackupDirty();
     if(identityIndex+1<state.students.length)identityIndex++;
     openGradeView({review:true});
   };
   $('identity-mismatch').onclick=()=>{
-    if(!gradeReview||!state.students[identityIndex])return;
+    if(!gradeOpen||!gradeReview||state.busy||!state.students[identityIndex]||gradeRows[identityIndex]?.tr.hidden)return;
     state.students[identityIndex].reviewed=false;markBackupDirty();tab('import');
     $('student-list').rows[identityIndex]?.querySelector('select,input')?.focus();
   };
   $('grade-filter').onchange=()=>{captureGradePosition();applyGradeFilter();};
   $('grade-question').onchange=()=>{captureGradePosition();markBackupDirty();gradeQuestionId=$('grade-question').value;openGradeView({review:false});};
   for(const [id,delta] of [['grade-prev',-1],['grade-next',1]])$(id).onclick=()=>moveGradeQuestion(delta);
-  $('grade-review').onclick=()=>{captureGradePosition();openGradeView({review:true});};
-  $('grade-start').onclick=()=>{if(identityReady())openGradeView({review:false});};
+  $('grade-review').onclick=()=>tab('identity');
+  $('grade-start').onclick=()=>{if(identityReady())tab('grade');};
   $('desk-prev').onclick=()=>moveGradeStudent(activeGradeRow(),-1);
   $('desk-next').onclick=()=>moveGradeStudent(activeGradeRow(),1);
   $('desk-full').onclick=()=>deskScore(template.questions.find(q=>q.id===gradeQuestionId).max);
@@ -291,8 +299,8 @@ function initGradeUI(){
   $('desk-pdf').onclick=()=>void runExport('pdf',activeGradeRow()?.index);
   $('desk-zip').onclick=()=>void runExport('zip');
   $('grade-list').addEventListener('focusin',e=>{
-    if(gradeReview)return;
     const index=e.target.closest('tr')?.dataset.studentIndex;
+    if(gradeReview){if(index!==undefined&&!gradeRows[Number(index)]?.tr.hidden){identityIndex=Number(index);updateIdentityButtons();}return;}
     if(index===undefined)return;
     if(lastGradeStudent!==Number(index))$('desk-points').value='';
     lastGradeStudent=Number(index);updateGradeDesk();
