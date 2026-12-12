@@ -392,6 +392,8 @@ try{
       for(const id of ids){
         const node=document.getElementById(id),r=node.getBoundingClientRect();
         if(!r.width||!r.height||!fits(r,{left:0,top:0,right:innerWidth,bottom:innerHeight})){bad.push(id);continue;}
+        const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        if(!hit||!node.contains(hit)){bad.push(id+' obscured');continue;}
         for(let parent=node.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
           const style=getComputedStyle(parent),b=parent.getBoundingClientRect();
           if((/(auto|scroll|hidden|clip)/.test(style.overflowY)&&(r.top<b.top-1||r.bottom>b.bottom+1))||
@@ -426,10 +428,7 @@ try{
     await page.locator('#grade-review').click();
     await desktopControls(['identity-prev','identity-match','identity-mismatch','grade-review-count','grade-start','grade-scroll']);
     await page.locator('#grade-start').click();
-    await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','grade-scroll']);
-
-    await page.setViewportSize({width,height});
-    await page.locator('#tab-grade').click();
+    await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','desk-save','desk-pdf','desk-zip','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','grade-scroll']);
     const row=scoreRow(0);
     await row.focus();await ready(answer(0));
     const layout=await page.evaluate(()=>{
