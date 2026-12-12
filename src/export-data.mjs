@@ -28,3 +28,19 @@ export function exportRegions(template){
   for(let i=0;i<out.length;i++)for(let j=i+1;j<out.length;j++)if(regionOverlap(out[i].region,out[j].region))throw Error('記入範囲が重複：'+out[i].label+' / '+out[j].label);
   return out;
 }
+
+// External download names only; ZIP member names and CSV member references remain fixed.
+const DOWNLOAD_TYPES=Object.freeze({'grades.csv':['成績一覧','csv'],'grading.json':['採点途中','json'],'grading-backup.zip':['完全バックアップ','zip'],'graded-answers.zip':['採点済み答案','zip'],'grading-template.json':['採点設定','json']});
+function cleanDownloadPart(value,fallback,max){
+  const clean=String(value??'').replace(/[<>:"/\\|?*\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu,'_').trim();
+  return Array.from(clean).slice(0,max).join('').replace(/[.\s]+$/u,'')||fallback;
+}
+export function formatDownloadName(subject,exam,canonical,date=new Date(),sequence=1){
+  if(!Number.isSafeInteger(sequence)||sequence<1||!Number.isFinite(date.getTime()))throw Error('出力ファイル名の日時・連番が不正');
+  const pdf=/^student-(\d{3})(?:-([A-Za-z0-9_-]{1,40}))?\.pdf$/.exec(canonical);
+  const kind=Object.hasOwn(DOWNLOAD_TYPES,canonical)?DOWNLOAD_TYPES[canonical]:pdf?['採点済み答案','pdf']:null;
+  if(!kind)return canonical;
+  const pad=n=>String(n).padStart(2,'0'),stamp=String(date.getFullYear()).padStart(4,'0')+pad(date.getMonth()+1)+pad(date.getDate())+pad(date.getHours())+pad(date.getMinutes());
+  const student=pdf?'-'+(pdf[2]?cleanDownloadPart(pdf[2],'',24)+'-':'')+pdf[1]:'';
+  return cleanDownloadPart(subject,'科目未設定',24)+'-'+cleanDownloadPart(exam,'考査未設定',48)+'-'+kind[0]+student+'-'+stamp+(sequence>1?'-'+String(sequence).padStart(2,'0'):'')+'.'+kind[1];
+}

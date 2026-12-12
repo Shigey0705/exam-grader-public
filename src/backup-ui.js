@@ -178,7 +178,7 @@ async function restoreBackup(kind,syntheticZip=null){
     }else backupStatus('復元後処理の失敗：'+String(e.message||e),true);
   }
   finally{endOperation();state.busy=false;updateControls();}
-  if(committed){tab('grade');showTitleSuccess('復元完了');}
+  if(committed){tab('grade');if($('backup-status').dataset.error!=='true')showTitleSuccess('復元完了');else showTitleSuccess('復元済み・後処理エラーは考査管理で確認');}
 }
 function initBackupUI(){
   for(const suffix of ['', '-results']){

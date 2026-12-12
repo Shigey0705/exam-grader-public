@@ -125,7 +125,7 @@ try{
   const t1=performance.now();
   const [download]=await Promise.all([page.waitForEvent('download',{timeout:180000}),page.locator('#export-zip').click()]);
   const zipMs=Math.round(performance.now()-t1);
-  assert.equal(download.suggestedFilename(),'graded-answers.zip');const zipPath=join(tmp,'graded.zip');await download.saveAs(zipPath);
+  assert.match(download.suggestedFilename(),/-採点済み答案-\d{12}(?:-\d+)?\.zip$/);const zipPath=join(tmp,'graded.zip');await download.saveAs(zipPath);
   const heap=await page.evaluate(()=>performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize}:null);
   assert.equal(await page.locator('#operation-panel').isHidden(),true);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);

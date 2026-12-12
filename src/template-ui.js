@@ -19,8 +19,9 @@ function setTemplatePreview(key,n,record,view){
 function currentQuestion(){return template.questions.find(q=>q.id===$('question-select').value);}
 function regionTarget(){
   const key=$('region-kind').value;
-  if(GLOBAL_REGIONS.includes(key))return {owner:template.regions,key,scope:'answer'};
-  const q=currentQuestion();return q?{owner:q.regions,key,scope:key==='model'?'model':'answer'}:null;
+  const shared=$('same-layout').checked;
+  if(GLOBAL_REGIONS.includes(key))return {owner:template.regions,key,scope:shared?'model':'answer'};
+  const q=currentQuestion();return q?{owner:q.regions,key,scope:shared||key==='model'?'model':'answer'}:null;
 }
 function drawRegions(){
   const overlay=$('range-overlay');overlay.replaceChildren();if(!preview)return;
@@ -33,7 +34,11 @@ function drawRegions(){
     node.style.width=Math.abs(a[0]-b[0])/c.width*100+'%';node.style.height=Math.abs(a[1]-b[1])/c.height*100+'%';
     node.append(el('span',label));overlay.append(node);
   };
-  for(const x of templateRegions(template))if(x.scope===preview.scope){
+  for(const x of templateRegions(template))if(x.scope===preview.scope||($('same-layout').checked&&preview.scope==='model'&&x.scope==='answer')){
+    if($('same-layout').checked&&preview.scope==='model'&&x.scope==='model'&&x.key.endsWith(':model')){
+      const q=template.questions.find(q=>x.key===q.id+':model'),a=q?.regions.answer,m=x.region;
+      if(a&&m&&a.page===m.page&&sameGeometry(a,m)&&a.rect.every((n,i)=>n===m.rect[i]))continue;
+    }
     const [id,k]=x.key.split(':');const q=template.questions.find(q=>q.id===id);
     try{add(x.region&&preview.student?offsetRegion(x.region,preview.student):x.region,q?q.label+' '+regionNames[k]:regionNames[id]);}catch{ /* invalid corrected region is reported by geometry check */ }
   }
@@ -43,6 +48,7 @@ function updateTemplateControls(){
   const allowed=state.ready&&!state.busy&&$('synthetic').checked;
   for(const id of ['question-select','question-label','question-max','question-criterion','question-rubric','question-add','region-kind','template-load','template-save','template-check'])$(id).disabled=!allowed;
   for(const id of ['question-update','question-delete','question-up','question-down'])$(id).disabled=!allowed||!currentQuestion();
+  $('same-layout').disabled=!allowed||scorebook.locked()||!state.model||!state.students.length;
   const t=regionTarget();
   $('region-save').disabled=!allowed||!selection||!t||!preview||t.scope!==preview.scope;
   $('region-clear').disabled=!allowed||!t||!t.owner[t.key];
@@ -74,6 +80,15 @@ function mutateTemplate(change,id){
 }
 function fields(){return {label:$('question-label').value.trim(),max:Number($('question-max').value),criterion:$('question-criterion').value,rubric:$('question-rubric').value};}
 function initTemplateUI(){
+  $('same-layout').onchange=()=>{
+    if($('same-layout').checked){
+      if(scorebook.locked()||!state.model||!state.students.length||state.students.some(s=>s.end-s.start+1!==state.model.doc.numPages)){
+        $('same-layout').checked=false;templateMessage('全答案と模範解答のページ数が一致する場合のみ利用できます',true);updateTemplateControls();return;
+      }
+      $('preview-doc').value='m';$('preview-page').value='1';schedulePreview();
+    }
+    selection=null;invalidateTemplate();drawRegions();updateTemplateControls();
+  };
   for(const k of TEMPLATE_CRITERIA){const o=el('option',k);o.value=k;$('question-criterion').append(o);}
   $('question-select').onchange=()=>{loadQuestionFields();selection=null;drawRegions();updateTemplateControls();};
   $('question-add').onclick=()=>{const id=nextQuestionId(template);mutateTemplate(t=>t.questions.push({id,...fields(),regions:{answer:null,mark:null,model:null}}),id);};
@@ -92,16 +107,16 @@ function initTemplateUI(){
   $('region-save').onclick=()=>{
     const target=regionTarget();if(!target||!selection||!preview||target.scope!==preview.scope)return;
     const q=currentQuestion(),key=target.key;let r;try{r=preview.student?offsetRegion(selection,{dx:-(preview.student.dx||0),dy:-(preview.student.dy||0)}):structuredClone(selection);}catch(e){templateMessage(e.message,true);return;}
-    mutateTemplate(t=>{const owner=GLOBAL_REGIONS.includes(key)?t.regions:t.questions.find(x=>x.id===q.id).regions;owner[key]=r;},q?.id);
+    mutateTemplate(t=>{const owner=GLOBAL_REGIONS.includes(key)?t.regions:t.questions.find(x=>x.id===q.id).regions;owner[key]=r;if($('same-layout').checked&&q&&(key==='answer'||key==='model')){owner.answer=structuredClone(r);owner.model=structuredClone(r);}},q?.id);
   };
-  $('region-clear').onclick=()=>{const target=regionTarget();if(!target)return;const key=target.key,q=currentQuestion();mutateTemplate(t=>{const owner=GLOBAL_REGIONS.includes(key)?t.regions:t.questions.find(x=>x.id===q.id).regions;owner[key]=null;},q?.id);};
+  $('region-clear').onclick=()=>{const target=regionTarget();if(!target)return;const key=target.key,q=currentQuestion();mutateTemplate(t=>{const owner=GLOBAL_REGIONS.includes(key)?t.regions:t.questions.find(x=>x.id===q.id).regions;owner[key]=null;if($('same-layout').checked&&q&&(key==='answer'||key==='model')){owner.answer=null;owner.model=null;}},q?.id);};
   $('template-save').onclick=()=>{
-    try{validateTemplate(template);const blob=new Blob([JSON.stringify(template,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='grading-template.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);templateMessage('テンプレートJSONを書き出しました（答案・採点結果は含みません）');}catch(e){templateMessage(e.message,true);}
+    try{validateTemplate(template);const blob=new Blob([JSON.stringify(template,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download=userDownloadName('grading-template.json');a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);templateMessage('テンプレートJSONを書き出しました（答案・採点結果は含みません）');}catch(e){templateMessage(e.message,true);}
   };
   $('template-load').onchange=async()=>{
     const f=$('template-load').files[0];$('template-load').value='';if(!f||state.busy||scorebook.locked()||!$('synthetic').checked)return;
     state.busy=true;updateControls();
-    try{if(f.size>4*1024*1024)throw Error('JSONが4 MiBを超えています');const candidate=validateTemplate(JSON.parse(await f.text()));template=candidate;state.students.forEach(s=>s.reviewed=false);markBackupDirty();selection=null;invalidateTemplate();refreshTemplate('');templateMessage('テンプレートJSONを読み込みました');}
+    try{if(f.size>4*1024*1024)throw Error('JSONが4 MiBを超えています');const candidate=validateTemplate(JSON.parse(await f.text()));template=candidate;$('same-layout').checked=false;state.students.forEach(s=>s.reviewed=false);markBackupDirty();selection=null;invalidateTemplate();refreshTemplate('');templateMessage('テンプレートJSONを読み込みました');}
     catch(e){templateMessage('読み込み失敗：'+e.message,true);}
     finally{endOperation();state.busy=false;updateControls();}
   };
@@ -111,6 +126,10 @@ function initTemplateUI(){
       if(!state.students.length||!state.model)throw Error('答案と模範解答PDFが必要です');
       validateTemplate(template);checkMarkLayout(template);
       const all=templateRegions(template);if(!template.questions.length||all.some(x=>!x.region))throw Error('未設定の範囲があります');
+      if($('same-layout').checked){
+        if(state.students.some(s=>s.end-s.start+1!==state.model.doc.numPages))throw Error('答案と模範解答のページ数が一致しません');
+        for(const q of template.questions){const a=q.regions.answer,m=q.regions.model;if(a.page!==m.page||!sameGeometry(a,m)||a.rect.some((n,i)=>n!==m.rect[i]))throw Error('共通範囲が一致しません：'+q.label);}
+      }
       const cache=new Map();
       async function check(record,page,r,key){checkOperation();
         if(page<1||page>record.doc.numPages)throw Error('対象ページが存在しません：'+key);

@@ -38,14 +38,17 @@ function updateScoreControls(){
     row.batch.disabled=!ready;if(!ready)row.batch.checked=false;
     for(const control of row.score.controls)control.disabled=!ready||(control===row.score.clear&&scorebook.get(row.index,gradeQuestionId)===null);
   }
-  $('score-undo').disabled=!scorebook.last()||state.busy;updateBatchControls();updateGradeDesk();updateIdentityButtons();
+  const historyAllowed=!gradeReview&&!state.busy&&identityReady();
+  $('score-undo').disabled=!historyAllowed||!scorebook.last();$('score-redo').disabled=!historyAllowed||!scorebook.nextRedo();updateBatchControls();updateGradeDesk();updateIdentityButtons();
 }
 function refreshScoreProgress(){
   const p=scorebook.progress(template.questions,state.students.length,gradeQuestionId);
   $('score-progress').max=p.count||1;$('score-progress').value=p.current;
   $('score-progress-text').textContent='この問題：'+p.current+' / '+p.count+' 人　全体：'+p.graded+' / '+p.total+' 箇所'+(scorebook.remaining()<1000?'／履歴残り '+scorebook.remaining()+' 件':'');
   const last=scorebook.last(),q=last&&template.questions.find(q=>q.id===last.q);
-  $('score-undo').textContent=last?'直前の採点を取消（'+(state.students[last.student]?.id||'仮番号 '+(last.student+1))+'・'+(q?.label||last.q)+'）':'直前の採点を取消';
+  $('score-undo').textContent=last?'取消（Ctrl+Z） '+(state.students[last.student]?.id||'仮番号 '+(last.student+1))+'・'+(q?.label||last.q):'直前の採点を取消（Ctrl+Z）';
+  const next=scorebook.nextRedo(),rq=next&&template.questions.find(q=>q.id===next.q);
+  $('score-redo').textContent=next?'やり直し（Ctrl+Y） '+(state.students[next.student]?.id||'仮番号 '+(next.student+1))+'・'+(rq?.label||next.q):'取消の取消（Ctrl+Y）';
   updateScoreControls();
 }
 function makeScoreControls(row,q,container){
@@ -90,7 +93,7 @@ function renderScoreResults(){
   for(const q of template.questions)header(q.label,q.max);
   for(const [i,s] of state.students.entries()){
     const r=summarize(template.questions,scorebook.scores(i)),tr=el('tr');
-    cell(tr,s.id||'未入力');cell(tr,s.name||'—');
+    const id=cell(tr,s.id||'未入力'),name=cell(tr,s.name||'—');id.title=id.textContent;name.title=name.textContent;
     cell(tr,r.complete?String(r.total):'未確定');
     for(const name of criteria){const c=r.byCriterion[name];cell(tr,c.graded===c.count?String(c.earned):'未確定');}
     for(const q of template.questions){const v=scorebook.get(i,q.id);cell(tr,v===null?'未採点':String(v));}
@@ -121,13 +124,21 @@ function bulkScore(kind){
 function initScoreUI(){
   $('results-hide-name').onchange=()=>{$('results-table').classList.toggle('results-hide-names',$('results-hide-name').checked);};
   $('batch-full').onclick=()=>bulkScore('full');$('batch-zero').onclick=()=>bulkScore('zero');$('batch-partial').onclick=()=>bulkScore('partial');
-  $('score-undo').onclick=()=>{
-    if(!gradeOpen||state.busy)return;const h=scorebook.undo();if(!h)return;markBackupDirty();
+  function applyHistory(redo){
+    if(!gradeOpen||gradeReview||state.busy||!identityReady())return;
+    let h;try{h=redo?scorebook.redo():scorebook.undo();}catch(e){gradeStatus(e.message,true);return;}
+    if(!h)return;markBackupDirty();
     // Global undo may refer to another question; show it explicitly.
     if(h.q!==gradeQuestionId){captureGradePosition();gradeQuestionId=h.q;openGradeView();}
     else {const row=gradeRows.find(r=>r.index===h.student),q=template.questions.find(q=>q.id===h.q);if(row&&q)syncScoreRow(row,q);}
-    updateControls();refreshScoreProgress();renderScoreResults();applyGradeFilter();gradeStatus('直前の操作を取り消しました：'+state.students[h.student].id);
-  };
+    updateControls();refreshScoreProgress();renderScoreResults();applyGradeFilter();gradeStatus((redo?'取り消した採点をやり直しました：':'直前の操作を取り消しました：')+state.students[h.student].id);
+  }
+  $('score-undo').onclick=()=>applyHistory(false);$('score-redo').onclick=()=>applyHistory(true);
+  document.addEventListener('keydown',ev=>{
+    if(!gradeOpen||gradeReview||state.busy||!ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey||ev.repeat||ev.isComposing||$('crop-dialog').open||ev.target?.closest?.('input,textarea,select,[contenteditable]'))return;
+    const key=ev.key.toLowerCase();if(key!=='z'&&key!=='y')return;
+    const button=$(key==='z'?'score-undo':'score-redo');if(button.disabled)return;ev.preventDefault();button.click();
+  });
   $('score-reset').onclick=()=>{
     if(state.busy||!scorebook.locked()||!confirm('全生徒・全問題の得点と取消履歴を完全に消去します。取り消せません。よろしいですか？'))return;
     scorebook.reset();markBackupDirty();updateControls();renderScoreResults();status('results-status','すべての得点を消去し、設定のロックを解除しました');
