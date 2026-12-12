@@ -1,11 +1,12 @@
 // Development-only PDF export. Conservative rejection, not a comprehensive PDF sanitizer.
-let exportLib,zipLib;
+let exportLib,zipLib,pdfDecodeGuard;
 async function loadExportLibs(){
   if(exportLib&&zipLib)return;
   for(const [data,name] of [[embedded.pdflib,'PDFLib'],[embedded.jszip,'JSZip']]){
     if(!globalThis[name]){const url=moduleUrl(data);try{await new Promise((resolve,reject)=>{const s=el('script');s.src=url;s.onload=resolve;s.onerror=()=>reject(Error('出力ライブラリの起動失敗'));document.head.append(s);});}finally{URL.revokeObjectURL(url);}}
     if(!globalThis[name])throw Error('出力ライブラリがありません');
   }
+  pdfDecodeGuard=installPdfDecodeGuard(globalThis.PDFLib);
   exportLib=globalThis.PDFLib;zipLib=globalThis.JSZip;
 }
 async function digestBytes(bytes){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');}
@@ -136,7 +137,7 @@ async function generateStudentPDF(i,sourceCache){
   if(!sourceCache.has(s.doc)){
     const bytes=new Uint8Array(await record.file.arrayBuffer()),hash=await digestBytes(bytes);
     if(hash!==record.sha256)throw Error('元PDFのSHA-256不一致');
-    const doc=await exportLib.PDFDocument.load(bytes,{throwOnInvalidObject:true,updateMetadata:false});
+    const doc=await pdfDecodeGuard.load(bytes,{throwOnInvalidObject:true,updateMetadata:false});
     rejectActivePdf(doc);await checkPdfJsActive(record.doc);
     if(doc.getPageCount()!==record.doc.numPages)throw Error('元PDFページ数不一致');
     sourceCache.set(s.doc,{bytes,hash,doc});
@@ -155,7 +156,7 @@ async function generateStudentPDF(i,sourceCache){
   }
   const bytes=await doc.save({updateFieldAppearances:false});
   if(bytes.length>150*1024*1024)throw Error('出力PDF容量上限');
-  rejectActivePdf(await exportLib.PDFDocument.load(bytes,{throwOnInvalidObject:true,updateMetadata:false}));
+  rejectActivePdf(await pdfDecodeGuard.load(bytes,{throwOnInvalidObject:true,updateMetadata:false}));
   await verifyGradedPDF(record.doc,s,bytes,marks);
   // File objects are immutable; verify each source once after its last use, not per student.
   return bytes;
