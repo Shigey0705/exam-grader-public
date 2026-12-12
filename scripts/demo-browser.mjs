@@ -34,7 +34,7 @@ try{
  assert.equal(saved.suggestedFilename(),'grading-backup.zip');
  await page.locator('#tab-results').click();
  assert.match(await page.locator('#results-summary').innerText(),/3 \/ 3 人採点完了/);
- for(const [i,total] of [10,7,5].entries())assert.match(await page.locator('#results-list tr').nth(i).innerText(),new RegExp(total+' / 10'));
+ for(const [i,total] of [10,7,5].entries())assert.equal(await page.locator('#results-list tr').nth(i).locator('td').nth(2).innerText(),String(total));
  const csv=await download('#export-csv'),csvText=readFileSync(await csv.path(),'utf8');assert.ok(csvText.includes('"0001"')&&csvText.includes('"0003"'));
  const zip=await download('#export-zip');assert.equal(zip.suggestedFilename(),'graded-answers.zip');
  await page.locator('#tab-exam').click();assert.equal(await page.locator('#demo-start').isDisabled(),true);

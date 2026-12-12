@@ -14,6 +14,26 @@ for(const t of tabs)$('tab-'+t).onclick=()=>tab(t);
 $('to-import').onclick=()=>tab('import');$('to-setup').onclick=()=>tab('setup');
 $('exam-name').oninput=()=>{$('exam-heading').textContent=$('exam-name').value.trim()||'考査未設定';markBackupDirty();};$('subject').oninput=markBackupDirty;
 const titleErrors=new Map();
+let noticeTimer=null;
+function showTitleSuccess(message){
+  const n=$('title-success');clearTimeout(noticeTimer);n.textContent=message;n.hidden=false;
+  noticeTimer=setTimeout(()=>{n.hidden=true;},12000);
+}
+const fullscreenButton=$('fullscreen-toggle');
+function syncFullscreen(){
+  const active=!!document.fullscreenElement;
+  fullscreenButton.textContent=active?'全画面解除':'全画面表示';
+  fullscreenButton.setAttribute('aria-pressed',String(active));
+}
+fullscreenButton.addEventListener('click',async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else if(document.fullscreenEnabled)await document.documentElement.requestFullscreen();
+    else throw Error('全画面APIを利用できません。F11を使用してください');
+  }catch(e){status('fullscreen-status','全画面切替失敗：'+String(e.message||e),true);}
+});
+document.addEventListener('fullscreenchange',()=>{syncFullscreen();status('fullscreen-status','');});
+syncFullscreen();
 function updateTitleError(){
   const error=[...titleErrors.values()].reverse().find(e=>!e.closest('[role=tabpanel][hidden]'));
   const message=error?.textContent??'';

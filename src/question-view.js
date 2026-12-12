@@ -23,7 +23,7 @@ function makeCrop(container,label,record,page,region,large=false){
   const canvas=el('canvas');canvas.width=0;canvas.height=0;canvas.setAttribute('aria-label',label);
   const note=el('span','表示待ち');note.className='crop-note';node.append(canvas,note);container.append(node);
   const slot={node,canvas,note,label,record,page,region,token:0,state:'idle',wanted:false,large};
-  if(!large){const b=el('button','拡大');b.className='crop-zoom';b.type='button';b.setAttribute('aria-label',label+'を拡大');b.onclick=()=>openCropZoom(slot);node.append(b);}
+  if(!large){const b=el('button',label.startsWith('解答欄 ')?'拡大（SPACE）':'拡大');b.className='crop-zoom';b.type='button';b.setAttribute('aria-label',label+'を拡大');b.onclick=()=>openCropZoom(slot);node.append(b);}
   return slot;
 }
 function openCropZoom(slot){
@@ -115,6 +115,7 @@ function openGradeView({review}={}){
   gradeReview=review===true||!identityReady();
   identityIndex=Math.min(identityIndex,state.students.length-1);
   $('grade-content').classList.toggle('grade-review-mode',gradeReview);
+  $('grade-select-heading').textContent=gradeReview?'本人照合済':'選択';$('grade-name-heading').textContent=gradeReview?'氏名':'氏名欄画像';
   $('grade-review-actions').hidden=!gradeReview;
   $('grade-desk').hidden=gradeReview;
   $('grade-question-panel').hidden=gradeReview;
@@ -135,19 +136,20 @@ function openGradeView({review}={}){
   }
   for(const [i,s] of state.students.entries()){
     const tr=el('tr');tr.dataset.studentIndex=String(i);
-    tr.tabIndex=0;const id=cell(tr,s.id||'未入力');id.append(el('small','仮番号 '+(i+1)));
-    if(gradeReview)id.append(el('p',s.name||'氏名未入力'));
+    tr.tabIndex=0;const selectCell=cell(tr);selectCell.className='grade-selection';
+    const id=cell(tr,s.id||'未入力');id.append(el('small','仮番号 '+(i+1)));
     const record=state.answers[s.doc],nr=offsetRegion(template.regions.name,s),ir=offsetRegion(template.regions.studentId,s);
-    const nameCell=gradeReview?cell(tr):null;
-    const idCrop=makeCrop(nameCell??id,'学籍番号欄 '+(i+1),record,s.start+ir.page-1,ir);
-    const reviewLabel=el('label');reviewLabel.className='review-check';const review=el('input');review.type='checkbox';reviewLabel.hidden=gradeReview&&!!roster;review.checked=!!s.reviewed;review.setAttribute('aria-label','本人照合 '+(i+1));reviewLabel.append(review,el('span','本人照合済'));id.append(reviewLabel);
-    const name=makeCrop(nameCell??cell(tr),'氏名欄 '+(i+1),record,s.start+nr.page-1,nr);
+    const idCrop=makeCrop(id,'学籍番号欄 '+(i+1),record,s.start+ir.page-1,ir);
+    const reviewLabel=el('label');reviewLabel.className='review-check';const review=el('input');review.type='checkbox';review.checked=!!s.reviewed;review.setAttribute('aria-label','本人照合 '+(i+1));reviewLabel.append(review);
+    if(gradeReview)selectCell.append(reviewLabel);
+    const nameCell=cell(tr);if(gradeReview)nameCell.append(el('p',s.name||'氏名未入力'));
+    const name=makeCrop(nameCell,'氏名欄 '+(i+1),record,s.start+nr.page-1,nr);
     const row={tr,index:i,slots:[name,idCrop],review};gradeRows.push(row);
     if(!gradeReview){
       const ar=offsetRegion(q.regions.answer,s);
       row.answer=makeCrop(cell(tr),'解答欄 '+(i+1),record,s.start+ar.page-1,ar);
       row.slots.push(row.answer);
-      const batchLabel=el('label');batchLabel.className='batch-check';const batch=el('input');batch.type='checkbox';batch.setAttribute('aria-label','一括選択 '+(i+1));batchLabel.append(batch,el('span','一括選択'));id.append(batchLabel);
+      const batchLabel=el('label');batchLabel.className='batch-check';const batch=el('input');batch.type='checkbox';batch.setAttribute('aria-label','選択 '+(i+1));batchLabel.append(batch);selectCell.append(batchLabel);
       row.batch=batch;batch.onchange=updateBatchControls;
       makeScoreControls(row,q,cell(tr));
     }

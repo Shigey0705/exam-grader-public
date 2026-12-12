@@ -51,7 +51,8 @@ function refreshScoreProgress(){
 function makeScoreControls(row,q,container){
   const mark=el('div');mark.className='score-mark';mark.setAttribute('aria-live','polite');
   const buttons=el('div');buttons.className='score-buttons';
-  const full=el('button','○ '+q.max),zero=el('button','× 0'),clear=el('button','未採点に戻す');
+  const full=el('button','○ '+q.max+'（Z）'),zero=el('button','× 0（X）'),clear=el('button','未採点に戻す');
+  full.setAttribute('aria-label','○ '+q.max);zero.setAttribute('aria-label','× 0');
   const input=el('input');input.type='number';input.min='1';input.max=String(q.max-1);input.step='1';input.placeholder='部分点';input.setAttribute('aria-label','部分点 '+(row.index+1));
   const save=el('button','△ 登録');const controls=[full,zero,clear];
   if(q.max>1)controls.push(input,save);
@@ -81,19 +82,21 @@ function makeScoreControls(row,q,container){
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();partial();}};
 }
 function renderScoreResults(){
-  const body=$('results-list');body.replaceChildren();
+  const body=$('results-list'),head=$('results-head');body.replaceChildren();head.replaceChildren();
+  const maxima=summarize(template.questions,{}),criteria=Object.keys(maxima.byCriterion);
+  const header=(label,max=null)=>{const th=el('th',label);th.scope='col';if(max!==null)th.append(el('small','満点 '+max));head.append(th);};
+  header('学籍番号');header('氏名');header('合計点',maxima.max);
+  for(const name of criteria)header(name,maxima.byCriterion[name].max);
+  for(const q of template.questions)header(q.label,q.max);
   for(const [i,s] of state.students.entries()){
     const r=summarize(template.questions,scorebook.scores(i)),tr=el('tr');
-    cell(tr,s.id||'未入力');cell(tr,r.complete?r.total+' / '+r.max:'未確定（'+r.graded+' / '+template.questions.length+' 問）');
-    const criteria=cell(tr);
-    for(const [name,c] of Object.entries(r.byCriterion)){
-      const text=name+'：'+(c.graded===c.count?c.earned+' / '+c.max:'未確定（暫定 '+c.earned+' / '+c.max+'、'+c.graded+' / '+c.count+' 問）');
-      criteria.append(el('div',text));
-    }
-    const detail=cell(tr);
-    for(const q of template.questions){const v=scorebook.get(i,q.id);detail.append(el('div',q.label+'：'+(v===null?'未採点':grade(v,q.max).mark+' '+v+' / '+q.max)));}
+    cell(tr,s.id||'未入力');cell(tr,s.name||'—');
+    cell(tr,r.complete?String(r.total):'未確定');
+    for(const name of criteria){const c=r.byCriterion[name];cell(tr,c.graded===c.count?String(c.earned):'未確定');}
+    for(const q of template.questions){const v=scorebook.get(i,q.id);cell(tr,v===null?'未採点':String(v));}
     body.append(tr);
   }
+  $('results-table').classList.toggle('results-hide-names',$('results-hide-name').checked);
   const p=scorebook.progress(template.questions,state.students.length,gradeQuestionId);
   $('results-summary').textContent=state.students.length?p.complete+' / '+p.count+' 人採点完了・'+p.graded+' / '+p.total+' 箇所（手動保存方式）':'答案未取り込み';
   updateScoreLocks();refreshExportStudents();
@@ -116,6 +119,7 @@ function bulkScore(kind){
   }catch(e){gradeStatus(e.message,true);}
 }
 function initScoreUI(){
+  $('results-hide-name').onchange=()=>{$('results-table').classList.toggle('results-hide-names',$('results-hide-name').checked);};
   $('batch-full').onclick=()=>bulkScore('full');$('batch-zero').onclick=()=>bulkScore('zero');$('batch-partial').onclick=()=>bulkScore('partial');
   $('score-undo').onclick=()=>{
     if(!gradeOpen||state.busy)return;const h=scorebook.undo();if(!h)return;markBackupDirty();
