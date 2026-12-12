@@ -118,7 +118,9 @@ try{
   assert.match(await page.locator('#template-summary').innerText(),/範囲 6 \/ 6/);
   await page.locator('#template-check').click();
   await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
+  await page.locator('#template-transfer summary').click();
   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#template-save').click()]);
+  await page.locator('#template-transfer summary').click();
   assert.equal(download.suggestedFilename(),'grading-template.json');
   const data=readFileSync(await download.path()),t=JSON.parse(data);
   assert.deepEqual(Object.keys(t).sort(),['questions','regions','schemaVersion']);
@@ -126,9 +128,11 @@ try{
   assert.ok(t.questions[0].regions.answer.rect.every((v,i)=>Math.abs(v-[20,32,140,112][i])<1.5));
   assert.equal(t.questions[0].max,5);assert.equal(t.questions[0].criterion,'思考・判断・表現');
   async function loadTemplate(buffer,expected){
+    await page.locator('#template-transfer summary').click();
     await page.locator('#template-load').setInputFiles({name:'template.json',mimeType:'application/json',buffer});
     await page.waitForFunction(()=>!document.querySelector('#template-load').disabled);
     assert.ok((await page.locator('#template-status').textContent()).includes(expected),'completed template status mismatch');
+    await page.locator('#template-transfer summary').click();
   }
   await loadTemplate(Buffer.from(JSON.stringify({...t,schemaVersion:99})),'読み込み失敗');
   assert.match(await page.locator('#template-verification').innerText(),/形状照合済み/);
@@ -379,9 +383,52 @@ try{
   assert.match(await page.locator('#results-list tr').nth(1).innerText(),/1 \/ 8/);
   assert.match(await page.locator('#results-summary').innerText(),/2 \/ 2 人採点完了/);
   assert.equal(await page.locator('#export-zip').isDisabled(),false);
-  for(const [width,height] of [[1366,768],[1920,1080]]){
+
+  // Check actual geometry and clipping (including scroll ancestors), not hidden document overflow.
+  async function desktopControls(ids){
+    const result=await page.evaluate(ids=>{
+      const bad=[];
+      const fits=(a,b)=>a.top>=b.top-1&&a.left>=b.left-1&&a.bottom<=b.bottom+1&&a.right<=b.right+1;
+      for(const id of ids){
+        const node=document.getElementById(id),r=node.getBoundingClientRect();
+        if(!r.width||!r.height||!fits(r,{left:0,top:0,right:innerWidth,bottom:innerHeight})){bad.push(id);continue;}
+        const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+        if(!hit||!node.contains(hit)){bad.push(id+' obscured');continue;}
+        for(let parent=node.parentElement;parent&&parent!==document.body;parent=parent.parentElement){
+          const style=getComputedStyle(parent),b=parent.getBoundingClientRect();
+          if((/(auto|scroll|hidden|clip)/.test(style.overflowY)&&(r.top<b.top-1||r.bottom>b.bottom+1))||
+             (/(auto|scroll|hidden|clip)/.test(style.overflowX)&&(r.left<b.left-1||r.right>b.right+1))){bad.push(id+' clipped');break;}
+        }
+      }
+      return {bad,docWidth:document.documentElement.scrollWidth,docHeight:document.documentElement.scrollHeight,width:innerWidth,height:innerHeight};
+    },ids);
+    assert.deepEqual(result.bad,[],'desktop controls out of view: '+result.bad.join(', '));
+    assert.ok(result.docWidth<=result.width+1&&result.docHeight<=result.height+1,'desktop document overflows: '+JSON.stringify(result));
+  }
+  for(const [width,height] of [[1240,760],[1280,800],[1366,768],[1920,1080]]){
     await page.setViewportSize({width,height});
+    await page.locator('#tab-exam').click();
+    await desktopControls(['exam-name','subject','synthetic','to-import','demo-start','backup-json','backup-zip','restore-run-json','restore-run-zip']);
+    await page.locator('#tab-import').click();
+    await desktopControls(['roster-file','mode','pages-per','answers','model','to-setup']);
+    await page.locator('#tab-setup').click();
+    await desktopControls(['preview-doc','preview-page','show-page','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','template-check']);
+    // The visual overlay must remain exactly aligned with the rendered canvas.
+    await page.locator('#preview-doc').selectOption('m');
+    await page.locator('#preview-page').fill('1');
+    await page.locator('#show-page').click();
+    await page.waitForFunction(()=>document.querySelector('#preview-status').textContent.startsWith('ページ 1 / '));
+    await page.waitForFunction(()=>!document.querySelector('#show-page').disabled);
+    const aligned=await page.evaluate(()=>{
+      const c=document.getElementById('pdf-preview'),a=c.getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();
+      return a.width>0&&a.height>0&&['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1)&&Math.abs(a.width/a.height-c.width/c.height)<.01;
+    });
+    assert.ok(aligned,'preview overlay and aspect ratio');
     await page.locator('#tab-grade').click();
+    await page.locator('#grade-review').click();
+    await desktopControls(['identity-prev','identity-match','identity-mismatch','grade-review-count','grade-start','grade-scroll']);
+    await page.locator('#grade-start').click();
+    await desktopControls(['desk-prev','desk-next','desk-full','desk-zero','desk-points','desk-partial','desk-save','desk-pdf','desk-zip','grade-prev','grade-next','grade-question','grade-count','score-progress','score-progress-text','score-undo','grade-scroll']);
     const row=scoreRow(0);
     await row.focus();await ready(answer(0));
     const layout=await page.evaluate(()=>{
@@ -401,9 +448,10 @@ try{
     assert.equal(await page.locator('#desk-zip').isEnabled(),true);
     if(width===1366)await exportDownload('#desk-pdf','student-001-0007.pdf');
     await page.locator('#tab-results').click();
+    await desktopControls(['results-summary','export-student','export-pdf','export-zip','export-csv','backup-json-results','backup-zip-results','score-reset']);
   }
   await page.setViewportSize({width:1280,height:800});
-  console.log('PC layouts 1366×768 and 1920×1080, docked navigation and PDF export: PASS');
+  console.log('PC layouts 1240×760, 1280×800, 1366×768 and 1920×1080, all tabs and docked navigation: PASS');
   const zipPath=await exportDownload('#export-zip','graded-answers.zip');
   const result=execFileSync('python3',['-c',[
     'import zipfile, csv, io, sys',
