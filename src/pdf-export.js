@@ -72,7 +72,8 @@ function drawGrade(page,viewport,region,mark,text,font){
     const available=innerW-symbol,unitWidth=font.widthOfTextAtSize(text,1);
     const visualSize=Math.min(18,innerH*.65,available/unitWidth*.9);
     if(visualSize<4)throw Error('得点記入欄が小さすぎます');
-    const left=x+pad+symbol+(available-unitWidth*visualSize)/2,baseline=y+h/2+visualSize*.32;
+    const spare=available-unitWidth*visualSize;
+    const left=x+pad+symbol+(mark?Math.min(1,spare/2):spare/2),baseline=y+h/2+visualSize*.32;
     const p=point(left,baseline),q=point(left+1,baseline);
     page.drawText(text,{x:p.x,y:p.y,font,size:visualSize/u,color:red,rotate:L.degrees(Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI)});
   }

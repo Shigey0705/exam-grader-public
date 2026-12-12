@@ -1,13 +1,16 @@
 const $=id=>document.getElementById(id);
 const state={answers:[],students:[],model:null,busy:false,ready:false};
-const tabs=['exam','import','setup','grade','results'];
+const tabs=['exam','import','setup','identity','grade','results'];
+const gradeWorkspace=['grade-empty','grade-content','crop-dialog','grade-status','backup-status-grade'];
 function tab(name){
   if(state.busy)return;
+  if(name==='grade'&&!identityReady())name='identity';
   captureGradePosition();
-  if(gradeOpen||!$('panel-grade').hidden)stopGradeView();
+  if(gradeOpen||!$('panel-grade').hidden||!$('panel-identity').hidden)stopGradeView();
+  if(name==='identity'||name==='grade')for(const id of gradeWorkspace)$('panel-'+name).append($(id));
   for(const t of tabs){$('tab-'+t).setAttribute('aria-selected',String(t===name));$('panel-'+t).hidden=t!==name;}
   updateTitleError();
-  if(name==='grade')openGradeView();
+  if(name==='identity'||name==='grade')openGradeView({review:name==='identity'});
   if(name==='results')renderScoreResults();
   if(name==='setup'&&!preview)schedulePreview();
   else if(name!=='setup'){clearTimeout(previewTimer);previewTimer=null;previewPending=false;}
@@ -66,7 +69,10 @@ function updateControls(){
   $('synthetic').disabled=state.busy||state.answers.length>0||!!state.model;updateTemplateControls();updateScoreLocks();updateScoreControls();updateExportControls();updateBackupControls();updateReviewControls();updateDemoControls();
   for(const control of $('roster-list').querySelectorAll('input'))control.disabled=state.busy||scorebook.locked();
   updateGradeReviewCount();
-  if(!$('panel-grade').hidden&&!state.busy&&!gradeOpen)openGradeView();
+  if(!state.busy&&!gradeOpen){
+    if(!$('panel-identity').hidden)openGradeView({review:true});
+    else if(!$('panel-grade').hidden){if(identityReady())openGradeView({review:false});else tab('identity');}
+  }
   if(!state.busy&&previewPending)queuePreview();
 }
 function validateIds(){
@@ -80,6 +86,7 @@ function validateIds(){
   return duplicates.size;
 }
 function renderLists({geometry=true}={}){
+  if(gradeOpen)stopGradeView();
   $('student-list').replaceChildren();$('grade-list').replaceChildren();$('results-list').replaceChildren();
   for(const [i,s] of state.students.entries()){
     const tr=el('tr');cell(tr,String(i+1));cell(tr,state.answers[s.doc].name);const range=cell(tr,s.start+'–'+s.end);if(s.dx||s.dy)range.append(el('small',' 補正 '+(s.dx||0)+', '+(s.dy||0)));
