@@ -24,7 +24,7 @@ async function openPdf(file){
   if(!/%%EOF[\x00\x09\x0a\x0c\x0d\x20]*$/.test(tail))throw Error('PDF終端が破損、または未対応の形式です');
   const sha256=await digestBytes(bytes);
   await loadExportLibs();
-  const parsed=await exportLib.PDFDocument.load(bytes.slice(),{throwOnInvalidObject:true,updateMetadata:false});
+  const parsed=await pdfDecodeGuard.load(bytes.slice(),{throwOnInvalidObject:true,updateMetadata:false});
   rejectActivePdf(parsed);
   const task=pdfjs.getDocument({data:bytes,isEvalSupported:false,enableScripting:false,useWasm:false,useWorkerFetch:false,useSystemFonts:true,stopAtErrors:true,enableXfa:false,BinaryDataFactory:EmbeddedBinaryDataFactory,maxImageSize:12000000});
   try{

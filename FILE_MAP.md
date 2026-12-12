@@ -4,6 +4,7 @@
 - src/app.js: 状態管理・画面遷移・PDF取り込み
 - src/roster.js: CSV/XLSX名簿・欠席設定・本人対応
 - src/pdf-input.js: ローカルPDF読込・描画
+- src/pdf-decode-guard.mjs / tests/pdf-decode-guard.test.mjs: 固定pdf-libデコーダの展開割当制限・モック単体試験
 - src/template.mjs / src/template-ui.js: 範囲・形状・テンプレート
 - src/question-view.js: 問題別採点表示・遅延描画
 - src/review.mjs / src/review-ui.js: 本人確認・補正・事前検査

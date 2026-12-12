@@ -36,3 +36,7 @@
 監査48792508409では上流非縮小版における候補4種19モジュールが前後空白・既知ラッパー除去後に一致。縮小版Git Blobも固定値に一致した。[Gruntfile.js v3.10.1](https://github.com/Stuk/jszip/blob/v3.10.1/Gruntfile.js)（blob 9f1b1b885ffa91c453194db358615ada4c1496e2）はbrowserify後にuglifyでdist/jszip.jsからdist/jszip.min.jsを生成する設定を持つ。非縮小版から実縮小版への再現性は未検証。ビルド工具の固定・安全な隔離・結果照合を別途検討する。
 
 全RゲートOPEN、LOCKED。正式配布不可。
+
+## 追加原典調査（2026-12-12）
+- [CP1252原典](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT) はUnicode 2.0・表2.01・1998-04-15、個別許諾の文言なし。[掲載ディレクトリ](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/) は全内容がUnicode利用条件に従うと記載。[現行利用条件](https://www.unicode.org/copyright.html) は個別条件がなければUnicodeデータ/ソフトにUnicode License v3を適用すると記載する。適用可能性を支持する証拠だが、Microsoft由来の当該表、1998年版と固定上流変換物の再配布条件を独立レビューなしに確定しない。
+- [Cygwin旧版ミラー](https://www.sourceware.org/pub/cygwin-archive/20221123/noarch/release/liberation-fonts/) に1.07.4-1-src.tar.xzとsha512.sumが掲載されていることを確認。sha512.sum本文とDebian 1.07.4-11.dscは取得できず、原本バイト・署名・TTF対応関係は未検証。既存のDebian/上流候補に追加するのみ。R1 OPEN。
