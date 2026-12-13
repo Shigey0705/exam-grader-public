@@ -184,3 +184,19 @@ function initRosterUI(){
     finally{endOperation();state.busy=false;updateControls();}
   };
 }
+
+// Manual numeric input only; preserve the legacy roster/backup format.
+function normalizeStudentDigits(value){
+  return value.replace(/[０-９]/g,c=>String(c.charCodeAt(0)-0xff10));
+}
+function planSequentialStudentIds(ids){
+  const first=normalizeStudentDigits(ids[0]??'');
+  if(!/^[0-9]{1,40}$/.test(first))throw Error('1人目の学籍番号を半角数字で入力してください');
+  const start=BigInt(first);
+  return ids.map((old,i)=>{
+    const next=(start+BigInt(i)).toString().padStart(first.length,'0');
+    if(next.length>40)throw Error('学籍番号の桁数上限を超えています');
+    if(old&&old!==next)throw Error('既存の学籍番号と連番が一致しません。番号は変更していません');
+    return next;
+  });
+}

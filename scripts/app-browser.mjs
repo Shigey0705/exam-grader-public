@@ -40,11 +40,18 @@ try{
     assert.ok((await page.locator('#import-status').textContent()).includes(expected),'completed import status mismatch');
   };
   const pdf=(name,n)=>({name,mimeType:'application/pdf',buffer:fixture(n)});
+  assert.equal(await page.locator('#mode').inputValue(),'combined');
+  await page.locator('#mode').selectOption('individual');
   await upload('#answers',[pdf('mock-a.pdf',2),pdf('mock-b.pdf',1)],'答案を取り込みました');
   assert.equal(await page.locator('#student-list tr').count(),2);
   assert.equal(await page.locator('#answer-summary').innerText(),'2 人分 / 3 ページ');
-  await page.locator('#student-list input').nth(0).fill('001');
+  await page.locator('#student-list input').nth(0).fill('００１');
+  assert.equal(await page.locator('#student-list input').nth(0).inputValue(),'001');
+  page.once('dialog',d=>d.accept());await page.locator('#student-sequence').click();
+  assert.equal(await page.locator('#student-list input').nth(1).inputValue(),'002');
   await page.locator('#student-list input').nth(1).fill('001');
+  await page.locator('#student-sequence').click();
+  assert.match(await page.locator('#import-status').innerText(),/一致しません/);
   assert.equal(await page.locator('#student-list input').nth(1).getAttribute('aria-invalid'),'true');
   await page.locator('#student-list input').nth(1).fill('002');
   assert.equal(await page.locator('#student-list input').nth(0).getAttribute('aria-invalid'),'false');
@@ -77,6 +84,7 @@ try{
   assert.match(await page.locator('#preview-status').innerText(),/範囲外/);
   // STEP 5: template creation with real pointer events, including a page in student 2.
   await page.locator('#question-label').fill('問1');
+  assert.equal(await page.locator('#question-max').inputValue(),'2');
   await page.locator('#question-max').fill('5');
   await page.locator('#question-criterion').selectOption('思考・判断・表現');
   await page.locator('#question-rubric').fill('立式3点・計算2点');
@@ -172,11 +180,13 @@ try{
   const answer=i=>crop(i,'解答欄');
   const name=i=>crop(i,'氏名欄');
   const startScoring=async()=>{
-    if(!await page.locator('#grade-start').isVisible())return;
-    for(const box of await page.locator('#grade-list .review-check input').all()){
-      if(!await box.isChecked()){await box.scrollIntoViewIfNeeded();await box.check();}
+    if(await page.locator('#grade-start').isVisible()){
+      for(const box of await page.locator('#grade-list .review-check input').all()){
+        if(!await box.isChecked()){await box.scrollIntoViewIfNeeded();await box.check();}
+      }
+      await page.locator('#grade-start').click();
     }
-    await page.locator('#grade-start').click();
+    if(await page.locator('#grade-all-rows').isVisible())await page.locator('#grade-all-rows').check();
   };
   const enterScoring=async()=>{await page.locator('#tab-grade').click();await startScoring();};
   assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
@@ -184,12 +194,19 @@ try{
   assert.equal(await page.locator(answer(0)).count(),0);
   assert.equal(await page.locator('#grade-model-image .crop-slot').count(),0);
   await ready(name(0));await ready(name(1));await ready(crop(0,'学籍番号欄'));
+  const hasPdfFrame=selector=>page.locator(selector).evaluate(c=>{
+    const s=getComputedStyle(c);return s.outlineStyle==='solid'&&s.outlineWidth==='2px'&&s.outlineOffset==='-2px';
+  });
+  assert.ok(await hasPdfFrame(name(0)+' canvas'));
+  assert.ok(await hasPdfFrame(crop(0,'学籍番号欄')+' canvas'));
   assert.equal(await blackAt(name(0),85,143,t.regions.name),true);
   assert.equal(await blackAt(name(1),85,143,t.regions.name),false);
   assert.equal(await page.locator('#grade-start').isDisabled(),true);
   await startScoring();
   assert.equal(await page.locator('#grade-review-actions').isHidden(),true);
   await ready('#grade-model-image .crop-slot');await ready(answer(0));await ready(answer(1));
+  assert.ok(await hasPdfFrame('#grade-model-image canvas'));
+  assert.ok(await hasPdfFrame(answer(0)+' canvas'));
   assert.equal(await blackAt(answer(0),105,75,t.questions[0].regions.answer),true);
   assert.equal(await blackAt(answer(1),105,75,t.questions[0].regions.answer),false);
   assert.equal(await blackAt('#grade-model-image .crop-slot',45,55,t.questions[0].regions.model),true);
@@ -342,6 +359,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元完了'));
   await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
   assert.match(await page.locator('#grade-meta').innerText(),/問2/);
+  await page.locator('#grade-all-rows').check();
   assert.equal(await mark(0).innerText(),'○ 3点');assert.equal(await mark(1).innerText(),'未採点');
   await page.locator('#tab-exam').click();
   const badBackup=structuredClone(saved);badBackup.history[0].before=2;
@@ -430,8 +448,9 @@ try{
       return a.width>0&&a.height>0&&['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1)&&Math.abs(a.width/a.height-c.width/c.height)<.01;
     });
     assert.ok(aligned,'preview overlay and aspect ratio');
+    assert.ok(await hasPdfFrame('#pdf-preview'),'full-page PDF frame');
     await page.locator('#preview-fit').click();await page.locator('#preview-plus').click();
-    assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');await page.locator('#preview-fit').click();
+    assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');assert.ok(await hasPdfFrame('#pdf-preview'),'zoomed PDF frame');await page.locator('#preview-fit').click();
     await page.locator('#tab-grade').click();
     await page.locator('#tab-identity').click();
     assert.equal(await page.locator('#panel-identity').isVisible(),true);
@@ -482,7 +501,7 @@ try{
   await page.locator('#tab-import').click();assert.equal(await page.locator('#answers').isDisabled(),false);
   console.log('STEP 7 browser: incomplete/duplicate roster gate, full/zero/partial, invalid score rejection, regrading, undo, clear, cross-question undo, totals, criterion scores, mutation locks, confirmed reset: PASS');
   // Only these fixed, synthetic labels can be emitted by the workflow on failure.
-  const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION']);
+  const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION','DARK_AVOID','DARK_BLOCK']);
   const phases=new Set(['BEGIN','IMPORT','TEMPLATE','GEOMETRY','GRADE','EXPORT','QPDF','QPDF_SOURCE','QPDF_OUTPUT','QPDF_JSON','QPDF_TIMEOUT','QPDF_TOOL','QPDF_XREF','QPDF_STREAM','QPDF_PAGE','QPDF_FILE','QPDF_WARNING','QPDF_ERROR','QPDF_UNKNOWN','QPDF_STRUCTURE','TEXT','FONT','RESET','PASS']);
   function diagnostic(name,phase){
     assert.ok(caseNames.has(name)&&phases.has(phase),'invalid diagnostic label');
@@ -522,7 +541,15 @@ try{
     await page.locator('#grade-next').click();await full(0,3).click();
     await page.locator('#tab-results').click();await page.locator('#export-student').selectOption('0');
     diagnostic(name,'EXPORT');
-    if(expectOutsideDifference){
+    if(options.expectDark){
+      let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
+      await page.locator('#export-pdf').click();
+      await page.waitForFunction(()=>document.querySelector('#title-error').textContent.includes('記入欄内の既存濃色画素が変更されています'));
+      await page.locator('#title-error').click();
+      assert.match(await page.locator('#error-detail').innerText(),/仮番号 1.*採点欄.*画素/);
+      await page.locator('#error-dialog button').click();
+      assert.equal(downloaded,false);page.off('download',listen);
+    }else if(expectOutsideDifference){
       let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
       const headerBefore=await page.locator('header.top').boundingBox();
       await page.locator('#export-pdf').click();
@@ -585,6 +612,9 @@ try{
   diagnostic('JAPANESE_SOURCE','PASS');
   await singleCase('JAPANESE',{buffer:japanesePdf,crop:jpGeometry[0],japanese:true,independent:true});
   await singleCase('OUTSIDE',{tail:' 1 0 0 1 -55 0 cm q'},true);
+  // Same grading field, a narrow dark rule versus an entirely dark field.
+  await singleCase('DARK_AVOID',{tail:' 0 0 0 rg 151 56 6 56 re f'});
+  await singleCase('DARK_BLOCK',{tail:' 0 0 0 rg 150 56 40 56 re f',expectDark:true});
   await singleCase('ANNOTATION',{annotation:true});
   console.log('STEP 8 additional: rotated open path export, out-of-region changes refused, title bar error, active annotation refused: PASS');
   // Large synthetic roster: one page/student, all rows exist, only near rows rendered.

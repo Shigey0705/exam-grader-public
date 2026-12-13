@@ -57,7 +57,7 @@ function updateTemplateControls(){
 }
 function loadQuestionFields(){
   const q=currentQuestion();
-  $('question-label').value=q?.label??'';$('question-max').value=String(q?.max??5);
+  $('question-label').value=q?.label??'';$('question-max').value=String(q?.max??2);
   $('question-criterion').value=q?.criterion??TEMPLATE_CRITERIA[0];$('question-rubric').value=q?.rubric??'';
 }
 function refreshTemplate(id=$('question-select').value){
