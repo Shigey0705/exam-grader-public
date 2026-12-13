@@ -648,3 +648,11 @@ input[type=file]:disabled::file-selector-button { cursor:not-allowed; }
 
 
 .grade-pair-mode .grade-selection input,.grade-pair-mode #grade-select-heading { visibility:hidden; }
+
+/* Screen-only PDF boundary. Inset outline avoids clipping at scroll edges;
+   unlike a border it leaves canvas geometry and pointer coordinates unchanged. */
+#pdf-preview[width]:not([width="0"])[height]:not([height="0"]),
+.crop-slot[data-render-state="ready"] canvas {
+  outline: 2px solid #64748b;
+  outline-offset: -2px;
+}

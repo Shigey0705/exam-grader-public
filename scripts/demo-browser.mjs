@@ -38,6 +38,7 @@ try{
  await page.locator('#desk-full').click();
  await page.waitForFunction(()=>document.querySelector('#grade-previous-image .crop-slot')?.dataset.renderState==='ready');
  assert.match(await page.locator('#grade-previous-label').innerText(),/0001.*5 \/ 5/);
+ assert.ok(await page.locator('#grade-previous-image canvas').evaluate(c=>{const s=getComputedStyle(c);return s.outlineStyle==='solid'&&s.outlineWidth==='2px'&&s.outlineOffset==='-2px';}));
  assert.equal(await row(0).isVisible(),false);assert.equal(await row(1).isVisible(),true);
  await page.locator('#grade-next').click();assert.equal(await page.locator('#grade-previous-label').innerText(),'前の回答はありません');
  await page.locator('#grade-prev').click();

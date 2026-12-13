@@ -194,12 +194,19 @@ try{
   assert.equal(await page.locator(answer(0)).count(),0);
   assert.equal(await page.locator('#grade-model-image .crop-slot').count(),0);
   await ready(name(0));await ready(name(1));await ready(crop(0,'学籍番号欄'));
+  const hasPdfFrame=selector=>page.locator(selector).evaluate(c=>{
+    const s=getComputedStyle(c);return s.outlineStyle==='solid'&&s.outlineWidth==='2px'&&s.outlineOffset==='-2px';
+  });
+  assert.ok(await hasPdfFrame(name(0)+' canvas'));
+  assert.ok(await hasPdfFrame(crop(0,'学籍番号欄')+' canvas'));
   assert.equal(await blackAt(name(0),85,143,t.regions.name),true);
   assert.equal(await blackAt(name(1),85,143,t.regions.name),false);
   assert.equal(await page.locator('#grade-start').isDisabled(),true);
   await startScoring();
   assert.equal(await page.locator('#grade-review-actions').isHidden(),true);
   await ready('#grade-model-image .crop-slot');await ready(answer(0));await ready(answer(1));
+  assert.ok(await hasPdfFrame('#grade-model-image canvas'));
+  assert.ok(await hasPdfFrame(answer(0)+' canvas'));
   assert.equal(await blackAt(answer(0),105,75,t.questions[0].regions.answer),true);
   assert.equal(await blackAt(answer(1),105,75,t.questions[0].regions.answer),false);
   assert.equal(await blackAt('#grade-model-image .crop-slot',45,55,t.questions[0].regions.model),true);
@@ -441,8 +448,9 @@ try{
       return a.width>0&&a.height>0&&['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1)&&Math.abs(a.width/a.height-c.width/c.height)<.01;
     });
     assert.ok(aligned,'preview overlay and aspect ratio');
+    assert.ok(await hasPdfFrame('#pdf-preview'),'full-page PDF frame');
     await page.locator('#preview-fit').click();await page.locator('#preview-plus').click();
-    assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');await page.locator('#preview-fit').click();
+    assert.ok(await page.evaluate(()=>{const a=document.getElementById('pdf-preview').getBoundingClientRect(),b=document.getElementById('range-overlay').getBoundingClientRect();return ['left','top','width','height'].every(k=>Math.abs(a[k]-b[k])<1);}), 'zoom overlay alignment');assert.ok(await hasPdfFrame('#pdf-preview'),'zoomed PDF frame');await page.locator('#preview-fit').click();
     await page.locator('#tab-grade').click();
     await page.locator('#tab-identity').click();
     assert.equal(await page.locator('#panel-identity').isVisible(),true);
