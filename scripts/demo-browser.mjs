@@ -30,7 +30,10 @@ try{
  await page.locator('#tab-grade').click();assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
  for(let i=0;i<3;i++)await page.getByRole('checkbox',{name:'本人照合 '+(i+1),exact:true}).check();
  await page.locator('#grade-start').click();
- assert.equal(await page.locator('#grade-list .review-check').count(),0);assert.equal(await page.locator('#grade-select-heading').innerText(),'選択');
+ assert.equal(await page.locator('#grade-list .review-check').count(),0);
+ // Pair mode intentionally hides the batch selection heading without deleting its text.
+ const selectionHeading=page.locator('#grade-select-heading');
+ assert.equal(await selectionHeading.textContent(),'選択');assert.equal(await selectionHeading.isHidden(),true);
  const row=i=>page.locator('#grade-list tr').nth(i);
  assert.equal(await page.locator('#grade-all-rows').isChecked(),false);
  assert.equal(await page.locator('#grade-previous-label').innerText(),'前の回答はありません');
@@ -45,6 +48,7 @@ try{
  await page.locator('#score-undo').click();assert.equal(await page.locator('#grade-previous-label').innerText(),'前の回答はありません');
  await page.locator('#score-redo').click();assert.match(await page.locator('#grade-previous-label').innerText(),/0001.*5 \/ 5/);
  await page.locator('#grade-all-rows').check();
+ assert.equal(await selectionHeading.isVisible(),true);assert.equal(await selectionHeading.innerText(),'選択');
  for(let q=0;q<2;q++){
   await page.locator('#grade-question').selectOption('q-'+(q+1));
   for(let i=0;i<3;i++){
