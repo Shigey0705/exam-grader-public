@@ -40,11 +40,18 @@ try{
     assert.ok((await page.locator('#import-status').textContent()).includes(expected),'completed import status mismatch');
   };
   const pdf=(name,n)=>({name,mimeType:'application/pdf',buffer:fixture(n)});
+  assert.equal(await page.locator('#mode').inputValue(),'combined');
+  await page.locator('#mode').selectOption('individual');
   await upload('#answers',[pdf('mock-a.pdf',2),pdf('mock-b.pdf',1)],'答案を取り込みました');
   assert.equal(await page.locator('#student-list tr').count(),2);
   assert.equal(await page.locator('#answer-summary').innerText(),'2 人分 / 3 ページ');
-  await page.locator('#student-list input').nth(0).fill('001');
+  await page.locator('#student-list input').nth(0).fill('００１');
+  assert.equal(await page.locator('#student-list input').nth(0).inputValue(),'001');
+  page.once('dialog',d=>d.accept());await page.locator('#student-sequence').click();
+  assert.equal(await page.locator('#student-list input').nth(1).inputValue(),'002');
   await page.locator('#student-list input').nth(1).fill('001');
+  await page.locator('#student-sequence').click();
+  assert.match(await page.locator('#import-status').innerText(),/一致しません/);
   assert.equal(await page.locator('#student-list input').nth(1).getAttribute('aria-invalid'),'true');
   await page.locator('#student-list input').nth(1).fill('002');
   assert.equal(await page.locator('#student-list input').nth(0).getAttribute('aria-invalid'),'false');
@@ -77,6 +84,7 @@ try{
   assert.match(await page.locator('#preview-status').innerText(),/範囲外/);
   // STEP 5: template creation with real pointer events, including a page in student 2.
   await page.locator('#question-label').fill('問1');
+  assert.equal(await page.locator('#question-max').inputValue(),'2');
   await page.locator('#question-max').fill('5');
   await page.locator('#question-criterion').selectOption('思考・判断・表現');
   await page.locator('#question-rubric').fill('立式3点・計算2点');
@@ -172,11 +180,13 @@ try{
   const answer=i=>crop(i,'解答欄');
   const name=i=>crop(i,'氏名欄');
   const startScoring=async()=>{
-    if(!await page.locator('#grade-start').isVisible())return;
-    for(const box of await page.locator('#grade-list .review-check input').all()){
-      if(!await box.isChecked()){await box.scrollIntoViewIfNeeded();await box.check();}
+    if(await page.locator('#grade-start').isVisible()){
+      for(const box of await page.locator('#grade-list .review-check input').all()){
+        if(!await box.isChecked()){await box.scrollIntoViewIfNeeded();await box.check();}
+      }
+      await page.locator('#grade-start').click();
     }
-    await page.locator('#grade-start').click();
+    if(await page.locator('#grade-all-rows').isVisible())await page.locator('#grade-all-rows').check();
   };
   const enterScoring=async()=>{await page.locator('#tab-grade').click();await startScoring();};
   assert.equal(await page.locator('#grade-review-actions').isVisible(),true);
@@ -342,6 +352,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#backup-status').textContent.includes('復元完了'));
   await page.waitForFunction(()=>!document.querySelector('#panel-grade').hidden);
   assert.match(await page.locator('#grade-meta').innerText(),/問2/);
+  await page.locator('#grade-all-rows').check();
   assert.equal(await mark(0).innerText(),'○ 3点');assert.equal(await mark(1).innerText(),'未採点');
   await page.locator('#tab-exam').click();
   const badBackup=structuredClone(saved);badBackup.history[0].before=2;

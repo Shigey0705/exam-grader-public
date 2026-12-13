@@ -7,7 +7,7 @@ function scoreIdsReady(){
 function rowImagesReady(row){
   return gradeOpen&&!state.busy&&verified&&scoreIdsReady()&&(gradeReview||gradeModel?.state==='ready')&&row.slots.every(s=>s.state==='ready');
 }
-function scoreRowReady(row){return !gradeReview&&identityReady()&&rowImagesReady(row)&&!!state.students[row.index]?.reviewed&&!row.tr.hidden;}
+function scoreRowReady(row){return !gradeReview&&identityReady()&&rowImagesReady(row)&&!!state.students[row.index]?.reviewed&&!row.tr.hidden&&gradeRowPresented(row);}
 function updateScoreLocks(){
   const locked=scorebook.locked();
   $('score-lock-note').hidden=!locked;
@@ -31,7 +31,7 @@ function updateScoreControls(){
   const allConfirmed=identityReady();
   const reviewAvailable=!state.busy&&verified&&scoreIdsReady()&&(gradeReview||gradeModel?.state==='ready');
   for(const row of gradeRows){
-    const imageReady=reviewAvailable&&row.slots.every(s=>s.state==='ready')&&!row.tr.hidden;
+    const imageReady=reviewAvailable&&row.slots.every(s=>s.state==='ready')&&!row.tr.hidden&&gradeRowPresented(row);
     row.review.disabled=!imageReady||!gradeReview;
     if(!row.score)continue;
     const ready=allConfirmed&&imageReady&&!!state.students[row.index]?.reviewed&&scorebook.remaining()>0;
@@ -75,11 +75,12 @@ function makeScoreControls(row,q,container){
     }catch(e){gradeStatus(e.message,true);return false;}
   }
   row.score.apply=apply;
-  full.onclick=()=>apply(q.max);zero.onclick=()=>apply(0);clear.onclick=()=>apply(null);
+  const applyAndAdvance=value=>{if(apply(value)&&!$('grade-all-rows').checked)moveGradeStudent(row,1);};
+  full.onclick=()=>applyAndAdvance(q.max);zero.onclick=()=>applyAndAdvance(0);clear.onclick=()=>apply(null);
   const partial=()=>{
     const n=Number(input.value);
     if(!input.value||!Number.isSafeInteger(n)||n<=0||n>=q.max){input.setCustomValidity('1〜'+(q.max-1)+'の整数を入力してください');input.reportValidity();return;}
-    input.setCustomValidity('');apply(n);
+    input.setCustomValidity('');applyAndAdvance(n);
   };
   input.oninput=()=>input.setCustomValidity('');save.onclick=partial;
   input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();partial();}};

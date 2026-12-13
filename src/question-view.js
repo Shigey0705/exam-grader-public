@@ -2,6 +2,7 @@
 let gradeEpoch=0,gradeObserver=null,gradeQueue=[],gradeRunning=false,gradeTask=null,gradeOpen=false;
 let gradeQuestionId='',gradeRows=[],gradeModel=null,zoomSlot=null;
 let gradeReview=false,identityIndex=0;
+let previousGradeSlot=null,previousGradeKey='';
 function gradeStatus(message,error=false){status('grade-status',message,error);}
 function clearCrop(slot){
   slot.token++;slot.canvas.width=0;slot.canvas.height=0;slot.state='idle';slot.node.dataset.renderState='idle';slot.note.textContent='表示待ち';
@@ -9,6 +10,8 @@ function clearCrop(slot){
 }
 function stopGradeView(){
   gradeEpoch++;gradeOpen=false;
+  if(previousGradeSlot){previousGradeSlot.wanted=false;clearCrop(previousGradeSlot);previousGradeSlot=null;}
+  previousGradeKey='';$('grade-previous-image').replaceChildren();$('grade-previous').hidden=true;$('grade-content').classList.remove('grade-pair-mode');
   if($('crop-dialog').open)$('crop-dialog').close();
   clearGradeZoom();
   gradeObserver?.disconnect();gradeObserver=null;gradeQueue=[];
@@ -95,9 +98,10 @@ function updateGradeReviewCount(){
 }
 function focusGradeRow(row){
   if(!row)return;
+  lastGradeStudent=row.index;
+  if(!gradeReview)syncGradePair(row);
   row.tr.focus({preventScroll:true});
   $('grade-scroll').scrollTop=Math.max(0,row.tr.offsetTop-$('grade-list').offsetTop);
-  lastGradeStudent=row.index;
 }
 function openGradeView({review}={}){
   stopGradeView();
@@ -231,9 +235,32 @@ function adjacentGradeRow(row,delta){
 function activeGradeRow(){
   return gradeRows.find(row=>row.index===lastGradeStudent&&!row.tr.hidden)??gradeRows.find(row=>!row.tr.hidden);
 }
+function gradeRowPresented(row){
+  return gradeReview||$('grade-all-rows').checked||row===activeGradeRow();
+}
+function syncGradePair(row){
+  const paired=gradeOpen&&!gradeReview&&!$('grade-all-rows').checked;
+  $('grade-content').classList.toggle('grade-pair-mode',paired);
+  $('grade-previous').hidden=!paired;
+  for(const r of gradeRows)r.tr.classList.toggle('grade-active',r===row);
+  const last=paired&&row?scorebook.previousGrade(row.index,gradeQuestionId):null;
+  const key=last?gradeQuestionId+':'+last.student+':'+last.score:'none';
+  if(previousGradeKey===key)return;
+  previousGradeKey=key;
+  const old=previousGradeSlot;previousGradeSlot=null;
+  if(old){old.wanted=false;clearCrop(old);}
+  $('grade-previous-image').replaceChildren();
+  const q=template.questions.find(q=>q.id===gradeQuestionId);
+  if(!last||!q){$('grade-previous-label').textContent='前の回答はありません';return;}
+  const s=state.students[last.student],region=offsetRegion(q.regions.answer,s),record=state.answers[s.doc];
+  $('grade-previous-label').textContent='直前に採点した回答（参照専用） 学籍番号 '+s.id+' ／ '+grade(last.score,q.max).mark+' '+last.score+' / '+q.max+' 点';
+  previousGradeSlot=makeCrop($('grade-previous-image'),'前回の解答欄',record,s.start+region.page-1,region);
+  previousGradeSlot.wanted=true;enqueueCrop(previousGradeSlot);
+}
 function updateGradeDesk(){
   if(!gradeOpen||gradeReview)return;
   const row=activeGradeRow(),question=template.questions.find(q=>q.id===gradeQuestionId);
+  syncGradePair(row);
   const enabled=!!row&&scoreRowReady(row)&&scorebook.remaining()>0;
   $('desk-student').textContent=row?'学籍番号 '+state.students[row.index].id+' ・ '+(row.index+1)+' / '+state.students.length:'表示対象なし';
   $('desk-prev').disabled=!row||state.busy||!adjacentGradeRow(row,-1);
@@ -279,6 +306,7 @@ function initGradeUI(){
     state.students[identityIndex].reviewed=false;markBackupDirty();tab('import');
     $('student-list').rows[identityIndex]?.querySelector('select,input')?.focus();
   };
+  $('grade-all-rows').onchange=()=>{if(!gradeOpen||gradeReview)return;captureGradePosition();const row=activeGradeRow();syncGradePair(row);if(row)focusGradeRow(row);updateScoreControls();};
   $('grade-filter').onchange=()=>{captureGradePosition();applyGradeFilter();};
   $('grade-question').onchange=()=>{captureGradePosition();markBackupDirty();gradeQuestionId=$('grade-question').value;openGradeView({review:false});};
   for(const [id,delta] of [['grade-prev',-1],['grade-next',1]])$(id).onclick=()=>moveGradeQuestion(delta);

@@ -32,6 +32,14 @@ try{
  await page.locator('#grade-start').click();
  assert.equal(await page.locator('#grade-list .review-check').count(),0);assert.equal(await page.locator('#grade-select-heading').innerText(),'選択');
  const row=i=>page.locator('#grade-list tr').nth(i);
+ assert.equal(await page.locator('#grade-all-rows').isChecked(),false);
+ assert.equal(await page.locator('#grade-previous-label').innerText(),'前の回答はありません');
+ await page.locator('#desk-full').click();
+ await page.waitForFunction(()=>document.querySelector('#grade-previous-image .crop-slot')?.dataset.renderState==='ready');
+ assert.match(await page.locator('#grade-previous-label').innerText(),/0001.*5 \/ 5/);
+ assert.equal(await row(0).isVisible(),false);assert.equal(await row(1).isVisible(),true);
+ await page.locator('#grade-next').click();assert.equal(await page.locator('#grade-previous-label').innerText(),'前の回答はありません');
+ await page.locator('#grade-prev').click();await page.locator('#grade-all-rows').check();
  for(let q=0;q<2;q++){
   await page.locator('#grade-question').selectOption('q-'+(q+1));
   for(let i=0;i<3;i++){

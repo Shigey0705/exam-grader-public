@@ -85,7 +85,22 @@ async function verificationCanvas(page,scale){
   await page.render({canvas,canvasContext:canvas.getContext('2d'),viewport,annotationMode:pdfjs.AnnotationMode.DISABLE}).promise;
   return {canvas,viewport};
 }
-async function verifyGradedPDF(sourceDoc,student,bytes,marks){
+// Retain exact pixel equality and the existing protected-dark-pixel threshold.
+function verifyGradePixels(before,after,w,h,regions,studentIndex,pageNumber){
+  let protectedCount=0,first=null;const fields=new Set();
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;
+    if(before[i]===after[i]&&before[i+1]===after[i+1]&&before[i+2]===after[i+2]&&before[i+3]===after[i+3])continue;
+    const hits=regions.filter(r=>x>=r.x-2&&x<=r.x+r.w+2&&y>=r.y-2&&y<=r.y+r.h+2);
+    if(!hits.length)throw Error('採点範囲外に描画差分があります');
+    if(Math.min(before[i],before[i+1],before[i+2])<100&&before[i+3]>200){
+      protectedCount++;if(!first)first={x,y};for(const r of hits)fields.add(r.label);continue;
+    }
+    if(after[i]>120&&after[i+1]<100&&after[i+2]<100)for(const r of hits)r.count++;
+  }
+  if(protectedCount)throw Error('記入欄内の既存濃色画素が変更されています（仮番号 '+(studentIndex+1)+'、答案内 '+pageNumber+' ページ、'+[...fields].join('・')+'、'+protectedCount+' 画素、最初の差分 x='+first.x+' y='+first.y+'、検査画像 '+w+'×'+h+'）');
+}
+async function verifyGradedPDF(sourceDoc,student,bytes,marks,studentIndex){
   const task=pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,enableScripting:false,useWasm:false,useWorkerFetch:false,useSystemFonts:true,stopAtErrors:true,enableXfa:false,BinaryDataFactory:EmbeddedBinaryDataFactory,maxImageSize:12000000});
   try{
     const doc=await task.promise;
@@ -100,14 +115,8 @@ async function verifyGradedPDF(sourceDoc,student,bytes,marks){
         a=await verificationCanvas(original,scale);b=await verificationCanvas(output,scale);
         const w=a.canvas.width,h=a.canvas.height;if(w!==b.canvas.width||h!==b.canvas.height)throw Error('描画寸法不一致');
         const before=a.canvas.getContext('2d').getImageData(0,0,w,h).data,after=b.canvas.getContext('2d').getImageData(0,0,w,h).data;
-        const regions=marks.filter(m=>m.region.page===n).map(m=>({...displayRect(b.viewport,m.region),count:0,text:m.text,segments:m.segments||[]}));
-        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-          const i=(y*w+x)*4;if(before[i]===after[i]&&before[i+1]===after[i+1]&&before[i+2]===after[i+2]&&before[i+3]===after[i+3])continue;
-          const hits=regions.filter(r=>x>=r.x-2&&x<=r.x+r.w+2&&y>=r.y-2&&y<=r.y+r.h+2);
-          if(!hits.length)throw Error('採点範囲外に描画差分があります');
-          if(Math.min(before[i],before[i+1],before[i+2])<100&&before[i+3]>200)throw Error('記入欄内の既存濃色画素が変更されています');
-          if(after[i]>120&&after[i+1]<100&&after[i+2]<100)for(const r of hits)r.count++;
-        }
+        const regions=marks.filter(m=>m.region.page===n).map(m=>({...displayRect(b.viewport,m.region),count:0,text:m.text,segments:m.segments||[],label:m.label}));
+        verifyGradePixels(before,after,w,h,regions,studentIndex,n);
         if(regions.some(r=>r.count<2))throw Error('赤ペン描画を確認できません');
         for(const r of regions)for(const [a,z] of r.segments){
           const [x,y]=b.viewport.convertToViewportPoint((a.x+z.x)/2,(a.y+z.y)/2);
@@ -147,8 +156,8 @@ async function generateStudentPDF(i,sourceCache){
   const pages=await doc.copyPages(source.doc,Array.from({length:s.end-s.start+1},(_,n)=>s.start+n-1));
   pages.forEach(p=>doc.addPage(p));
   const font=await doc.embedFont(exportLib.StandardFonts.HelveticaOblique);
-  const marks=template.questions.map(q=>{const v=grade(scorebook.get(i,q.id),q.max);return {region:offsetRegion(q.regions.mark,s),mark:v.mark,text:v.score===0?'':String(v.score)};});
-  marks.push({region:offsetRegion(template.regions.total,s),mark:null,text:summary.total+'/'+summary.max});
+  const marks=template.questions.map((q,index)=>{const v=grade(scorebook.get(i,q.id),q.max);return {region:offsetRegion(q.regions.mark,s),mark:v.mark,text:v.score===0?'':String(v.score),label:'採点欄 '+(index+1)};});
+  marks.push({region:offsetRegion(template.regions.total,s),mark:null,text:summary.total+'/'+summary.max,label:'合計点欄'});
   for(const m of marks){checkOperation();
     const original=await record.doc.getPage(s.start+m.region.page-1);
     if(!sameGeometry(m.region,geometryOf(original)))throw Error('採点欄のページ形状不一致');
@@ -158,7 +167,7 @@ async function generateStudentPDF(i,sourceCache){
   const bytes=await doc.save({updateFieldAppearances:false});
   if(bytes.length>150*1024*1024)throw Error('出力PDF容量上限');
   rejectActivePdf(await pdfDecodeGuard.load(bytes,{throwOnInvalidObject:true,updateMetadata:false}));
-  await verifyGradedPDF(record.doc,s,bytes,marks);
+  await verifyGradedPDF(record.doc,s,bytes,marks,i);
   // File objects are immutable; verify each source once after its last use, not per student.
   return bytes;
 }

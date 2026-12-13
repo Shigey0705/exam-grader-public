@@ -15,6 +15,13 @@ export function createScorebook(){
     nextRedo(){return redoStack.length?{...redoStack.at(-1)}:null;},
     last(){return history.length?{...history.at(-1)}:null;},
     history(){return history.map(h=>({...h}));},
+    previousGrade(student,q){
+      for(let i=history.length-1;i>=0;i--){
+        const h=history[i];
+        if(h.q===q&&h.student!==student&&h.after!==null&&get(h.student,q)!==null)return {student:h.student,score:get(h.student,q)};
+      }
+      return null;
+    },
     remaining(){return SCORE_HISTORY_LIMIT-history.length;},
     set(student,q,value,questions,count){
       if(!Number.isSafeInteger(student)||student<0||student>=count)throw Error('不正な生徒番号');

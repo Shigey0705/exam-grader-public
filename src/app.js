@@ -62,6 +62,7 @@ function cell(row,text){const td=el('td',text);row.append(td);return td;}
 function updateControls(){
   const enabled=state.ready&&!state.busy&&$('synthetic').checked;
   $('roster-file').disabled=!enabled||scorebook.locked();
+  $('student-sequence').disabled=!enabled||scorebook.locked()||!!roster||!state.students.length;
   for(const id of ['answers','model','mode'])$(id).disabled=!enabled;
   $('pages-per').disabled=!enabled||$('mode').value!=='combined';
   for(const id of ['preview-minus','preview-fit','preview-plus'])$(id).disabled=!enabled||!$('preview-doc').options.length;
@@ -91,8 +92,8 @@ function renderLists({geometry=true}={}){
   for(const [i,s] of state.students.entries()){
     const tr=el('tr');cell(tr,String(i+1));cell(tr,state.answers[s.doc].name);const range=cell(tr,s.start+'–'+s.end);if(s.dx||s.dy)range.append(el('small',' 補正 '+(s.dx||0)+', '+(s.dy||0)));
     if(roster){cell(tr).append(rosterSelect(s,i));cell(tr,s.name);$('student-list').append(tr);continue;}
-    const input=el('input');input.type='text';input.maxLength=40;input.value=s.id;input.setAttribute('aria-label','学籍番号 '+(i+1));cell(tr).append(input);
-    input.oninput=()=>{if(scorebook.locked()){input.value=s.id;return;}s.id=input.value;s.reviewed=false;markBackupDirty();const n=validateIds();status('import-status',n?'学籍番号が重複しています':'学籍番号を更新しました',!!n);updateBackupControls();updateGradeReviewCount();};
+    const input=el('input');input.type='text';input.inputMode='numeric';input.maxLength=40;input.value=s.id;input.setAttribute('aria-label','学籍番号 '+(i+1));cell(tr).append(input);
+    input.oninput=()=>{if(state.busy||scorebook.locked()){input.value=s.id;return;}const next=normalizeStudentDigits(input.value);if(!/^[0-9]{0,40}$/.test(next)){input.value=s.id;status('import-status','学籍番号は半角数字で入力してください',true);return;}input.value=next;if(s.id===next)return;s.id=next;s.reviewed=false;markBackupDirty();const n=validateIds();status('import-status',n?'学籍番号が重複しています':'学籍番号を更新しました',!!n);updateBackupControls();updateGradeReviewCount();};
     const name=el('textarea');name.rows=1;name.maxLength=80;name.value=s.name||'';name.setAttribute('aria-label','氏名（CSV用） '+(i+1));cell(tr).append(name);
     name.oninput=()=>{if(scorebook.locked()){name.value=s.name||'';return;}s.name=name.value;s.reviewed=false;markBackupDirty();updateGradeReviewCount();};
     $('student-list').append(tr);
@@ -127,6 +128,16 @@ function checkFiles(files,other){
   if(files.reduce((n,f)=>n+f.size,0)+(other||0)>limits.bytes)throw Error('合計100 MiBを超えています');
 }
 $('synthetic').onchange=updateControls;
+$('student-sequence').onclick=()=>{
+  if(state.busy||scorebook.locked()||roster||!$('synthetic').checked||!state.students.length)return;
+  try{
+    const ids=planSequentialStudentIds(state.students.map(s=>s.id));
+    if(!ids.some((id,i)=>id!==state.students[i].id))return;
+    if(!confirm(ids.length+' 人分の連番を空欄に入力します。既存番号は保持します。よろしいですか？'))return;
+    state.students.forEach((s,i)=>{if(s.id!==ids[i]){s.id=ids[i];s.reviewed=false;}});
+    markBackupDirty();renderLists({geometry:false});status('import-status','連番を入力しました。本人照合を行ってください');
+  }catch(e){status('import-status',e.message,true);}
+};
 $('mode').onchange=updateControls;
 async function importAnswers(files){
   if(state.busy||scorebook.locked()||!$('synthetic').checked||!state.ready)return;
