@@ -646,3 +646,5 @@ input[type=file]:disabled::file-selector-button { cursor:not-allowed; }
   .grade-pair-mode #grade-scroll td:nth-child(4) .crop-slot { height:132px; }
 }
 
+
+.grade-pair-mode .grade-selection input,.grade-pair-mode #grade-select-heading { visibility:hidden; }

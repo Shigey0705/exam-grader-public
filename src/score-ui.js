@@ -30,12 +30,13 @@ function updateScoreControls(){
   if(!gradeOpen)return;
   const allConfirmed=identityReady();
   const reviewAvailable=!state.busy&&verified&&scoreIdsReady()&&(gradeReview||gradeModel?.state==='ready');
+  const active=activeGradeRow(),listMode=gradeReview||$('grade-all-rows').checked;
   for(const row of gradeRows){
-    const imageReady=reviewAvailable&&row.slots.every(s=>s.state==='ready')&&!row.tr.hidden&&gradeRowPresented(row);
+    const imageReady=reviewAvailable&&row.slots.every(s=>s.state==='ready')&&!row.tr.hidden&&(listMode||row===active);
     row.review.disabled=!imageReady||!gradeReview;
     if(!row.score)continue;
     const ready=allConfirmed&&imageReady&&!!state.students[row.index]?.reviewed&&scorebook.remaining()>0;
-    row.batch.disabled=!ready;if(!ready)row.batch.checked=false;
+    row.batch.disabled=!ready||!listMode;if(row.batch.disabled)row.batch.checked=false;
     for(const control of row.score.controls)control.disabled=!ready||(control===row.score.clear&&scorebook.get(row.index,gradeQuestionId)===null);
   }
   const historyAllowed=!gradeReview&&!state.busy&&identityReady();

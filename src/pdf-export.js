@@ -47,19 +47,61 @@ function displayRect(viewport,r){
   const a=viewport.convertToViewportPoint(r.rect[0],r.rect[1]),b=viewport.convertToViewportPoint(r.rect[2],r.rect[3]);
   return {x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),w:Math.abs(a[0]-b[0]),h:Math.abs(a[1]-b[1])};
 }
-function drawGrade(page,viewport,region,mark,text,font){
-  const L=exportLib,box=displayRect(viewport,region);
-  const {x,y,w,h}=box,u=region.userUnit,red=L.rgb(.9,0,0);
+// Shared placement math for drawing and conservative preflight.
+function gradePlacement(box,mark,text,font){
+  const {x,y,w,h}=box;
   if(w<8||h<8)throw Error('採点記入欄が小さすぎます');
+  const pad=Math.min(2,w*.06,h*.06),innerW=w-2*pad,innerH=h-2*pad;
+  const symbol=mark?Math.min(innerH*.85,innerW*(text?0.40:0.9)):0;
+  const cx=x+pad+symbol/2,cy=y+h/2,rad=symbol*.4,thickness=Math.min(1.8,symbol*.12);
+  let visualSize=0,left=0,baseline=0,textWidth=0;
+  if(text){
+    const available=innerW-symbol,unitWidth=font.widthOfTextAtSize(text,1);
+    visualSize=Math.min(18,innerH*.65,available/unitWidth*.9);
+    if(visualSize<4)throw Error('得点記入欄が小さすぎます');
+    textWidth=unitWidth*visualSize;
+    const spare=available-textWidth;
+    left=x+pad+symbol+(mark?Math.min(1,spare/2):spare/2);baseline=y+h/2+visualSize*.32;
+  }
+  return {cx,cy,rad,thickness,visualSize,left,baseline,textWidth};
+}
+function protectedPixelInBox(bytes,w,h,box,scale,padding=2){
+  const x0=Math.max(0,Math.floor(box.x*scale)-padding),y0=Math.max(0,Math.floor(box.y*scale)-padding);
+  const x1=Math.min(w,Math.ceil((box.x+box.w)*scale)+padding),y1=Math.min(h,Math.ceil((box.y+box.h)*scale)+padding);
+  for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+    const i=(y*w+x)*4;
+    if(Math.min(bytes[i],bytes[i+1],bytes[i+2])<100&&bytes[i+3]>200)return true;
+  }
+  return false;
+}
+function chooseGradeBox(box,mark,text,font,bytes,w,h,scale){
+  const g=gradePlacement(box,mark,text,font);
+  const occupied=[];
+  if(mark){const radius=g.rad+g.thickness/2;occupied.push({x:g.cx-radius,y:g.cy-radius,w:2*radius,h:2*radius});}
+  if(text)occupied.push({x:g.left-g.visualSize*.15,y:g.baseline-g.visualSize,w:g.textWidth+g.visualSize*.4,h:g.visualSize*1.25});
+  if(!occupied.some(b=>protectedPixelInBox(bytes,w,h,b,scale)))return box;
+  // Candidates stay within the registered box and clear of protected source pixels.
+  // If no candidate fits, retain the usual placement and the exact fail-closed final check.
+  for(const [wf,hf] of [[.85,1],[1,.85],[.8,1],[1,.8],[.75,1],[1,.75],[.73,1],[1,.73],[.85,.85],[.8,.85],[.85,.8],[.75,.75],[.73,.73]]){
+    const bw=box.w*wf,bh=box.h*hf;
+    for(const [ax,ay] of [[1,.5],[0,.5],[.5,1],[.5,0],[1,1],[0,0],[1,0],[0,1],[.5,.5]]){
+      const candidate={x:box.x+(box.w-bw)*ax,y:box.y+(box.h-bh)*ay,w:bw,h:bh};
+      let next;try{next=gradePlacement(candidate,mark,text,font);}catch{continue;}
+      if((mark&&next.rad<g.rad*.7)||(text&&next.visualSize<g.visualSize*.7))continue;
+      if(!protectedPixelInBox(bytes,w,h,candidate,scale))return candidate;
+    }
+  }
+  return box;
+}
+function drawGrade(page,viewport,region,mark,text,font,box=displayRect(viewport,region)){
+  const L=exportLib,u=region.userUnit,red=L.rgb(.9,0,0);
+  const {cx,cy,rad,thickness,visualSize,left,baseline}=gradePlacement(box,mark,text,font);
   // q/Q do not clear the current PDF path. Discard any unfinished source path
   // before stroking a mark, and isolate any deferred clipping from the source.
   page.pushOperators(L.pushGraphicsState(),L.endPath(),L.popGraphicsState());
   const point=(a,b)=>{const [X,Y]=viewport.convertToPdfPoint(a,b);return {x:X,y:Y};};
-  const pad=Math.min(2,w*.06,h*.06),innerW=w-2*pad,innerH=h-2*pad;
-  const symbol=mark?Math.min(innerH*.85,innerW*(text?0.40:0.9)):0;
-  const cx=x+pad+symbol/2,cy=y+h/2,rad=symbol*.4;
   const segments=[];
-  const line=(a,b)=>{const start=point(...a),end=point(...b);segments.push([start,end]);page.drawLine({start,end,thickness:Math.min(1.8,symbol*.12)/u,color:red});};
+  const line=(a,b)=>{const start=point(...a),end=point(...b);segments.push([start,end]);page.drawLine({start,end,thickness:thickness/u,color:red});};
   if(mark==='○'){
     const pts=Array.from({length:33},(_,i)=>[cx+rad*Math.cos(i*Math.PI/16),cy+rad*Math.sin(i*Math.PI/16)]);
     for(let i=1;i<pts.length;i++)line(pts[i-1],pts[i]);
@@ -69,11 +111,6 @@ function drawGrade(page,viewport,region,mark,text,font){
     line([cx-rad,cy-rad],[cx+rad,cy+rad]);line([cx-rad,cy+rad],[cx+rad,cy-rad]);
   }
   if(text){
-    const available=innerW-symbol,unitWidth=font.widthOfTextAtSize(text,1);
-    const visualSize=Math.min(18,innerH*.65,available/unitWidth*.9);
-    if(visualSize<4)throw Error('得点記入欄が小さすぎます');
-    const spare=available-unitWidth*visualSize;
-    const left=x+pad+symbol+(mark?Math.min(1,spare/2):spare/2),baseline=y+h/2+visualSize*.32;
     const p=point(left,baseline),q=point(left+1,baseline);
     page.drawText(text,{x:p.x,y:p.y,font,size:visualSize/u,color:red,rotate:L.degrees(Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI)});
   }
@@ -158,11 +195,20 @@ async function generateStudentPDF(i,sourceCache){
   const font=await doc.embedFont(exportLib.StandardFonts.HelveticaOblique);
   const marks=template.questions.map((q,index)=>{const v=grade(scorebook.get(i,q.id),q.max);return {region:offsetRegion(q.regions.mark,s),mark:v.mark,text:v.score===0?'':String(v.score),label:'採点欄 '+(index+1)};});
   marks.push({region:offsetRegion(template.regions.total,s),mark:null,text:summary.total+'/'+summary.max,label:'合計点欄'});
-  for(const m of marks){checkOperation();
-    const original=await record.doc.getPage(s.start+m.region.page-1);
-    if(!sameGeometry(m.region,geometryOf(original)))throw Error('採点欄のページ形状不一致');
-    m.segments=drawGrade(pages[m.region.page-1],original.getViewport({scale:1}),m.region,m.mark,m.text,font);
-    original.cleanup();
+  // One bounded source raster per page; no output retry and no source mutation.
+  for(let n=1;n<=pages.length;n++){
+    checkOperation();const pageMarks=marks.filter(m=>m.region.page===n);if(!pageMarks.length)continue;
+    const original=await record.doc.getPage(s.start+n-1),viewport=original.getViewport({scale:1});
+    const scale=Math.min(1.5,1200/Math.max(viewport.width,viewport.height));let preflight;
+    try{
+      for(const m of pageMarks)if(!sameGeometry(m.region,geometryOf(original)))throw Error('採点欄のページ形状不一致');
+      preflight=await verificationCanvas(original,scale);
+      const w=preflight.canvas.width,h=preflight.canvas.height,bytes=preflight.canvas.getContext('2d').getImageData(0,0,w,h).data;
+      for(const m of pageMarks){checkOperation();
+        const box=chooseGradeBox(displayRect(viewport,m.region),m.mark,m.text,font,bytes,w,h,scale);
+        m.segments=drawGrade(pages[n-1],viewport,m.region,m.mark,m.text,font,box);
+      }
+    }finally{if(preflight){preflight.canvas.width=0;preflight.canvas.height=0;}original.cleanup();}
   }
   const bytes=await doc.save({updateFieldAppearances:false});
   if(bytes.length>150*1024*1024)throw Error('出力PDF容量上限');

@@ -4,9 +4,9 @@ let gradeQuestionId='',gradeRows=[],gradeModel=null,zoomSlot=null;
 let gradeReview=false,identityIndex=0;
 let previousGradeSlot=null,previousGradeKey='';
 function gradeStatus(message,error=false){status('grade-status',message,error);}
-function clearCrop(slot){
+function clearCrop(slot,refresh=true){
   slot.token++;slot.canvas.width=0;slot.canvas.height=0;slot.state='idle';slot.node.dataset.renderState='idle';slot.note.textContent='表示待ち';
-  updateScoreControls();
+  if(refresh)updateScoreControls();
 }
 function stopGradeView(){
   gradeEpoch++;gradeOpen=false;
@@ -98,6 +98,7 @@ function updateGradeReviewCount(){
 }
 function focusGradeRow(row){
   if(!row)return;
+  if(!gradeReview&&lastGradeStudent!==row.index)$('desk-points').value='';
   lastGradeStudent=row.index;
   if(!gradeReview)syncGradePair(row);
   row.tr.focus({preventScroll:true});
@@ -225,7 +226,7 @@ function moveGradeStudent(row,delta){
   if(!next)return;
   focusGradeRow(next);
   if(!gradeReview){gradePositions.set(gradeQuestionId,next.index);markBackupDirty();}
-  updateGradeDesk();
+  updateScoreControls();
 }
 function adjacentGradeRow(row,delta){
   const visible=gradeRows.filter(candidate=>!candidate.tr.hidden);
@@ -248,7 +249,7 @@ function syncGradePair(row){
   if(previousGradeKey===key)return;
   previousGradeKey=key;
   const old=previousGradeSlot;previousGradeSlot=null;
-  if(old){old.wanted=false;clearCrop(old);}
+  if(old){old.wanted=false;clearCrop(old,false);}
   $('grade-previous-image').replaceChildren();
   const q=template.questions.find(q=>q.id===gradeQuestionId);
   if(!last||!q){$('grade-previous-label').textContent='前の回答はありません';return;}
@@ -331,7 +332,7 @@ function initGradeUI(){
     if(gradeReview){if(index!==undefined&&!gradeRows[Number(index)]?.tr.hidden){identityIndex=Number(index);updateIdentityButtons();}return;}
     if(index===undefined)return;
     if(lastGradeStudent!==Number(index))$('desk-points').value='';
-    lastGradeStudent=Number(index);updateGradeDesk();
+    lastGradeStudent=Number(index);updateScoreControls();
   });
   $('crop-dialog').addEventListener('keydown',e=>{
     if(e.key===' '){e.preventDefault();if(!e.repeat)$('crop-dialog').close();}

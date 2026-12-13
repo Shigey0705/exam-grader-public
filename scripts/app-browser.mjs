@@ -493,7 +493,7 @@ try{
   await page.locator('#tab-import').click();assert.equal(await page.locator('#answers').isDisabled(),false);
   console.log('STEP 7 browser: incomplete/duplicate roster gate, full/zero/partial, invalid score rejection, regrading, undo, clear, cross-question undo, totals, criterion scores, mutation locks, confirmed reset: PASS');
   // Only these fixed, synthetic labels can be emitted by the workflow on failure.
-  const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION']);
+  const caseNames=new Set(['ROTATED','COMPOSITE','JAPANESE_SOURCE','JAPANESE','OUTSIDE','ANNOTATION','DARK_AVOID','DARK_BLOCK']);
   const phases=new Set(['BEGIN','IMPORT','TEMPLATE','GEOMETRY','GRADE','EXPORT','QPDF','QPDF_SOURCE','QPDF_OUTPUT','QPDF_JSON','QPDF_TIMEOUT','QPDF_TOOL','QPDF_XREF','QPDF_STREAM','QPDF_PAGE','QPDF_FILE','QPDF_WARNING','QPDF_ERROR','QPDF_UNKNOWN','QPDF_STRUCTURE','TEXT','FONT','RESET','PASS']);
   function diagnostic(name,phase){
     assert.ok(caseNames.has(name)&&phases.has(phase),'invalid diagnostic label');
@@ -533,7 +533,15 @@ try{
     await page.locator('#grade-next').click();await full(0,3).click();
     await page.locator('#tab-results').click();await page.locator('#export-student').selectOption('0');
     diagnostic(name,'EXPORT');
-    if(expectOutsideDifference){
+    if(options.expectDark){
+      let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
+      await page.locator('#export-pdf').click();
+      await page.waitForFunction(()=>document.querySelector('#title-error').textContent.includes('記入欄内の既存濃色画素が変更されています'));
+      await page.locator('#title-error').click();
+      assert.match(await page.locator('#error-detail').innerText(),/仮番号 1.*採点欄.*画素/);
+      await page.locator('#error-dialog button').click();
+      assert.equal(downloaded,false);page.off('download',listen);
+    }else if(expectOutsideDifference){
       let downloaded=false;const listen=()=>{downloaded=true;};page.on('download',listen);
       const headerBefore=await page.locator('header.top').boundingBox();
       await page.locator('#export-pdf').click();
@@ -596,6 +604,9 @@ try{
   diagnostic('JAPANESE_SOURCE','PASS');
   await singleCase('JAPANESE',{buffer:japanesePdf,crop:jpGeometry[0],japanese:true,independent:true});
   await singleCase('OUTSIDE',{tail:' 1 0 0 1 -55 0 cm q'},true);
+  // Same grading field, a narrow dark rule versus an entirely dark field.
+  await singleCase('DARK_AVOID',{tail:' 0 0 0 rg 151 56 6 56 re f'});
+  await singleCase('DARK_BLOCK',{tail:' 0 0 0 rg 150 56 40 56 re f',expectDark:true});
   await singleCase('ANNOTATION',{annotation:true});
   console.log('STEP 8 additional: rotated open path export, out-of-region changes refused, title bar error, active annotation refused: PASS');
   // Large synthetic roster: one page/student, all rows exist, only near rows rendered.

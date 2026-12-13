@@ -2,6 +2,11 @@
 let lastGradeStudent=0,restoreGradeStudent=null;
 function captureGradePosition(){
   if(!gradeOpen||gradeReview)return;
+  if($('grade-content').classList.contains('grade-pair-mode')){
+    const row=activeGradeRow();
+    if(row){lastGradeStudent=row.index;gradePositions.set(gradeQuestionId,row.index);}
+    return;
+  }
   const bounds=$('grade-scroll').getBoundingClientRect();
   const visible=r=>{
     if(r.tr.hidden)return false;

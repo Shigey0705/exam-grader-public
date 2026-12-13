@@ -37,3 +37,17 @@ test('original dark-pixel and outside-region rejection remain fail-closed',()=>{
   const d=a.slice(),r=region();put(d,4,4,230,0,0);
   verifyGradePixels(a,d,w,h,[r],0,1);assert.equal(r.count,1);
 });
+
+test('preflight moves into blank space only inside the original grading box',()=>{
+  const {chooseGradeBox}=load('pdf-export.js',['chooseGradeBox']);
+  const w=300,h=240,scale=1.5,box={x:110,y:25,w:80,h:40},font={widthOfTextAtSize:()=>.556};
+  const pixels=new Uint8ClampedArray(w*h*4).fill(255);
+  assert.equal(chooseGradeBox(box,'○','2',font,pixels,w,h,scale),box);
+  const dark=(x0,y0,x1,y1)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)pixels.set([0,0,0,255],(y*w+x)*4);};
+  dark(168,36,195,99);
+  const shifted=chooseGradeBox(box,'○','2',font,pixels,w,h,scale);
+  assert.notEqual(shifted,box);
+  assert.ok(shifted.x>=box.x&&shifted.y>=box.y&&shifted.x+shifted.w<=box.x+box.w+1e-9&&shifted.y+shifted.h<=box.y+box.h+1e-9);
+  dark(165,37,286,98);
+  assert.equal(chooseGradeBox(box,'○','2',font,pixels,w,h,scale),box);
+});
