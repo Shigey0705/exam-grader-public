@@ -26,3 +26,24 @@ CP1252原典 https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP12
 
 ## 最終判定と承認
 実ソース/縮小器取得不能、網羅DB照会、独立レビューはOPEN。新規補足ログのstatusはR1_R3_OPEN固定、Liberation NOT_VERIFIED・JSZip NOT_RUN・脆弱性 INCOMPLETE・独立レビュー PENDING。新しい投影件数/ハッシュ一致は技術的な部分証拠のみ。既存R1_SAFE_SUMMARY schemaVersion 3 と全必須監査工程を維持する。変更は監査・通知・文書・単体テストのみ、採点ロジック/依存/workflow/ゲート/ロック/正式版生成拒否は不変。今回Node全単体・実ビルド・統合監査・再現縮小・独立レビューは未実施。既存の合格証拠を利用するが新しいHTMLのSHAは監査後に確定する。通知だけの変更であっても最終候補の表示・ハッシュへの影響を確認する。公開、ロック解除、実データ、Codex、有料登録なし。
+
+
+## 2026-12-15 統合追記（審査中・マージ不可）
+本節は上記の取得状況を更新する。過去の失敗は履歴として保持する。基準 main `2a10f6db1a7c05e2dd2e309250a5a18161436005`、parent `35e6671079bcc6c99101aef5b31163cf8cf11f13`、tree は所有者提出JSON上の `f9558be681fb58467af6417542dd9f11337a0332`。PR #32の [統合監査49253659751](https://github.com/Shigey0705/exam-grader-public/actions/runs/49253659751) は両ジョブ（6/6、10/10）全ステップ成功、実checkoutはマージSHA、Artifact 0。APIのhead_shaはPR Head `2fe82e51f73325cee2b7bde4c7358890640919dc`。検証HTML SHA-256 `32c0500e80522a88c31f8bb20603e54684cab20b6c8928ddf98392c1e2fa8a13` はログと所有者提出JSONで一致。R1_SAFE_SUMMARY: 上流185、圧縮15、通知目印14、pdf-lib候補53、JSZip非縮小19、縮小タグ照合成功。R1_R3_SUPPLEMENT: AFM14/14・encoding3/3、外部worker6/6（qcms2、Brotli1、JBIG2 1、OpenJPEG1、未分類1）、全6本文ハッシュ取得。技術的部分証拠であり完全なライセンス・安全性審査ではない。
+
+### 提出証拠の統合
+- 所有者提出の最終JSON（2026-12-15 08:23 JST、ファイルSHA-256 `244682316024ea3fd7052301c9bf968d74ffec9ed8266cf74aab8181ab25363b`）は固定HTML、AFM/encoding、worker各ハッシュが監査証拠と整合。STOPPED / publication_authorized false / LOCKED / ALL_OPEN。npm 12件のOSV照会は2026-12-14T23:23:16.905839Z時点で該当なしとの提出記録。未索引・外部実装・後日の公表を対象とした網羅評価ではない。SMask/Mask 5/5はメモリ内単体検証のみ（PDFシリアライズ・描画・ラスタ割当なし）。JSZip固定縮小器3.6.0のSRI・SHA-256取得記録はあるが実行なし。原本の再取得・実行を行ったとは扱わない。
+- 先行Liberation証拠（所有者提出のdistribution evidence、2026-12-15 08:03 JST）には同一固定対象の25候補探索完了、Debian fonts-liberation 1:1.07.4-11 の4字体完全一致が記録される。deb SHA-256 `efd381517f958b01969343634ffcbdd60056be7779af84c6f53a005090430204`、orig.tar.gz `ad98b7498dc2992f7f0868f79b65ce4a720a3acdb63ab3f1f1cb6881117a5406`、dsc `c9cb6abc8b8ab1887d78f5fc1aef1fc06a220efbfa3424ca7e8bc379242654ba`、debian.tar.xz `45ea32aab7eed82061493edbf5ef621d6fd7f074cb79ae45206014913ca5f313`。dsc記載ハッシュ一致、パッチ・rules・copyright等の取得記録を再利用する。署名、当時のビルドログ、実際の2021取得元、再現ビルド、法的対応ソース審査は未確定。後続JSONのHTTP 404（失敗URL未記録）は先行取得成功を否定しない。完全一致探索は終了。原本保管の確認と対応ソース提供の審査に限定する。フォント・アーカイブ自体は本PRに追加しない。
+
+### 独立レビュー入力（未承認）
+| 項目 | 今回の確認・残る最小条件 |
+|---|---|
+| Win1252 | Unicode Terms of Use（https://www.unicode.org/copyright.html）はPublic配下のData FilesにUnicode License v3を原則適用。ただし個別制限が優先。CP1252.TXT（https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP1252.TXT）はMicrosoft連絡先を示す。歴史資料L2/00-248（https://www.unicode.org/L2/L2000/00248-kent-mapping.htm）も通知保持条件の補助証拠。個別データ・変換物への適用、必要通知の原文確定を第三者がレビューするまでOPEN。 |
+| Liberation | 取得済みソース・パッチ・ビルド設定と一致バイナリの対応を第三者が確認し、GPL v2＋例外の適用、完全な対応ソースの実物保管・提供方法を確定。単なるミラーURLだけで義務を満たすと扱わない。追加探索、署名確認、再現ビルドは法的・技術的必要性が示された場合に限る。 |
+| JSZip | 既存タグ一致・19モジュール・固定SRIの証拠を再利用。縮小版と原本の対応を既存証拠で十分説明できるかを審査し、省略根拠を明示するか、必要時のみ隔離再現。現状NOT_RUN。 |
+| PDF.js外部コード | 7通知は維持。6本文ハッシュの実ソース対応、未分類1件、版/改変・許諾・既知脆弱性・到達性が未確定。npm 12件だけで全依存安全とはしない。固定上流の特殊画像フォールバックとBrotli経路を精査し、既存防御で説明できない場合のみ変更。 |
+| SMask/Mask | 現行src/pdf-export.jsの共通検査は全間接オブジェクトと辞書・配列・ストリーム辞書を走査しImage寸法を制限。src/pdf-input.jsはPDF.js起動前に共通検査を呼ぶ。提出単体試験は全PDF形式の保証ではない。正常・上限超過・間接/入れ子・不正参照等を小さな架空PDFで実処理経路から確認。実入力の危険な展開を発生させない。失敗時のみ最小修正。 |
+| 残存リスク | pdf-lib #1773/#1777、デコード割当以外のCPU/メモリ・取消の限界を最終レビューに残す。OSV照会を最終候補確定時に更新。 |
+
+### 今回の実装範囲と停止条件
+この追記は文書のみ。実行時コード、依存、通知本文、workflow、生成HTML、release/control.json、RELEASE_GATE.mdは変更しない。固定npmの取得に必要なネットワーク名前解決が利用できず、実ソース照合・縮小器実行・新規ブラウザ試験は未実施。独立した第三者の法務/セキュリティレビューは未実施（本追記はその代替ではない）。未確定の修正を推測実装しない。同一ドラフトPR内に必要な修正と検証を集約する方針だが、現時点で完成・合格・マージ可能とはしない。現行Actionsは承認マージ後の初回自動統合監査以外は別承認を要し、マージ前CIを勝手に起動しない。全R OPEN、LOCKED、正式版生成・公開・ロック解除・実データ・Codex・有料登録・自動再試行禁止を維持。
