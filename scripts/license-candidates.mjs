@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {verifyCandidateTarball} from './audit-candidate-pins.mjs';
 import {compareModules,verifyTaggedJsZip} from './audit-jszip-modules.mjs';
 import {auditFontData} from './audit-font-data.mjs';
+import {fontProjection} from './audit-final-evidence.mjs';
 const root=process.argv[2];assert.ok(root);
 const dir=join(root,'license-candidates');mkdirSync(dir,{recursive:true});
 const pins=[
@@ -86,8 +87,9 @@ const jszipModules=compareModules(unminified.toString('utf8'),(spec,path)=>{
   return loc?.entries.has('package/'+path)?loc.read(path):null;
 });
 const fontLoc=locations.get('@pdf-lib/standard-fonts@1.0.0');
-const fontData=auditFontData(readFileSync(join(root,'pdf-lib/dist/pdf-lib.min.js'),'utf8'),path=>fontLoc?.entries.has('package/'+path)?fontLoc.read(path):null);
-const report={records,sourceMatches,jszipTagBlob:blob,jszipTagMatch,jszipModules,fontData,completeLicenseAudit:false};
+const fontProjections=[];
+const fontData=auditFontData(readFileSync(join(root,'pdf-lib/dist/pdf-lib.min.js'),'utf8'),path=>fontLoc?.entries.has('package/'+path)?fontLoc.read(path):null,(name,obj)=>fontProjections.push(...fontProjection(name,obj)));
+const report={records,sourceMatches,jszipTagBlob:blob,jszipTagMatch,jszipModules,fontData,fontProjections,completeLicenseAudit:false};
 writeFileSync(join(root,'license-candidates-report.json'),JSON.stringify(report,null,2)+'\n');
 writeFileSync(join(root,'audit-candidate-notices.txt'),notices.join('\n\n')+'\n');
 console.log('PDF-LIB MAP EXACT MATCHES',sourceMatches.filter(m=>m.exact).length,'/',sourceMatches.length);

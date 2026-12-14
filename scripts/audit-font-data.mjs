@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {inflateSync} from 'node:zlib';
 export const fontNames=Object.freeze(['Courier','Courier-Bold','Courier-Oblique','Courier-BoldOblique','Helvetica','Helvetica-Bold','Helvetica-Oblique','Helvetica-BoldOblique','Times-Roman','Times-Bold','Times-Italic','Times-BoldItalic','Symbol','ZapfDingbats']);
 const names=[...fontNames,'all-encodings'];
-export function auditFontData(bundle,readCandidate){
+export function auditFontData(bundle,readCandidate,onDecoded=()=>{}){
   assert.equal(typeof bundle,'string');
   return names.map(name=>{
     const candidates=['es','lib'].map(dir=>readCandidate(dir+'/'+name+'.compressed.json')).filter(x=>x!==null);
@@ -20,6 +20,7 @@ export function auditFontData(bundle,readCandidate){
     const isFont=name!=='all-encodings';
     if(isFont)assert.ok(obj.FontName===name&&Array.isArray(obj.CharMetrics)&&obj.CharMetrics.length>0,'font identity or metrics mismatch');
     else assert.ok(['symbol','zapfdingbats','win1252'].every(k=>Object.hasOwn(obj,k)&&obj[k]&&typeof obj[k]==='object'),'encoding groups missing');
+    onDecoded(name,obj);
     const embedded=bundle.includes('"'+b64+'"')||bundle.includes("'"+b64+"'");
     const notice=isFont&&typeof obj.Notice==='string'&&/Copyright/i.test(obj.Notice)&&/Adobe Systems/i.test(obj.Notice);
     return {name,found:true,embedded,notice};
