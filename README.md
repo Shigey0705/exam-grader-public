@@ -7,4 +7,5 @@
 - Node.js 22以上で `node --test tests/*.test.mjs`。実行は承認された環境のみ。学校PCでHTMLを使用する際はNode.js不要。
 - [仕様](SPEC.md)・[開発ルール](AGENTS.md)・[ファイルマップ](FILE_MAP.md)・[正式配布条件](docs/RELEASE_GATE.md)・[外部ライブラリ通知](THIRD_PARTY_NOTICES.md)・[操作マニュアル](docs/USER_GUIDE.md)・[ビルド管理](DEPLOYMENT.md)。
 - docs内の機能別STEP文書は当時の設計記録であり、現在の未実装項目を示すものではない。
-- 独自ソースに追加のオープンソースライセンスを付与していない。外部資産には各権利者のライセンスが適用される。
+- 独自ソース・独自文書は [MIT License](LICENSE)。第三者資産・コード・通知には各権利者の条件が適用される。MITは公式の統合HTML配布承認を意味しない。開発版の架空データ専用運用と公開ロックを維持する。
+- 正式版向け準備文書：[利用条件](TERMS.md)・[プライバシー方針](PRIVACY.md)・[セキュリティ方針](SECURITY.md)・[公開準備証拠台帳](docs/PUBLICATION_READINESS.md)。R1〜R6の承認と正式配布は未完了。
