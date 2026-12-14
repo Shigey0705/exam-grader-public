@@ -39,3 +39,9 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 - テストはレビュー済みワークフローのSHA-256を固定し、ワークフロー変更15種の検出と実際のLOCKED設定・無条件公開拒否を確認。これはレビュー後の変更検知であり、ワークフローとテストの同時改変を防ぐ独立したセキュリティ境界ではない。ワークフロー編集時は差分の独立レビューとハッシュ更新を必要とする。
 - ローカルNode.js 22の管理用テスト109件、YAML構造の静的検査を実施。GitHub Actions上の実行は別途承認後。実行結果では対象SHA、run_attempt、ジョブおよびステップの成功、Artifacts/Releases 0を確認する。失敗・skip・不一致時は停止し再試行しない。
 - 既存manual-validation.ymlと正式配布条件は変更しない。実HTMLの再現ビルド、実APIからの証拠の真正性、公開用Environment・独立承認・書き込み権限・実際の公開処理は後続工程。R1〜R6はOPENのまま。
+
+## PR B：現行監査対応・読み取り専用証拠照合（LOCKED）
+- pull_request closed/mergedに対応。PR Headと実マージSHAを区別し、同一repo・main・所有者マージ・初回run・単一親/base・Head/tree一致・両ジョブのcheckoutと環境SHA・全16ステップ・Artifacts 0・HTML SHA-256とR1_SAFE_SUMMARY・3スイートと120人独立検査の固定出力を照合。runのpull_requestsが空でも他の証拠で照合する。単一親/tree一致はマージ手法の完全証明ではない。旧手動runは現行候補として拒否。
+- scripts/release-evidence.mjsは固定GitHub API GET限定、ページ/応答上限、20秒/要求、自動再試行なし。限定された署名ログURLへ認証ヘッダを転送しない。既存の所有者読み取り専用資格情報が必要。資格情報の実権限・ドラフト可視性は別途確認。タグ・リリース一覧とmainの前後照合を行うが、公開時の原子的競合防止は後続。今回資格情報を登録せず、実API輸送は未実行。
+- readOnlyEvidenceはEVIDENCE_CHECKED_BLOCKEDのみ返す。模擬SIMULATION_BLOCKEDとは区別。実在情報は独立審査・明示承認を証明しない。各Rの承認証拠の真正性・内容の確認は後続。正規バイトによるロック・承認JSONの重複キー/非正規形式拒否を追加し、無条件公開拒否を維持。
+- 候補manifest v2はファイル集合・ハッシュ・サイズ、licenseAuditComplete:false、publicationAuthorized:false、未確定LICENSE/対応ソースを明示。既存チェックサム再利用。正式manifest・正式版生成・完全配布物・Immutable Releases設定・公開用Environment・書き込み権限は別承認。全R OPEN、LOCKED、既存workflow不変。

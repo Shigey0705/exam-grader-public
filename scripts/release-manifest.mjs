@@ -35,7 +35,9 @@ export function buildCandidate(input,html,notices){
   check(validVersion(input.version)&&match(input.sourceCommit,/^[a-f0-9]{40}$/)&&match(input.expectedHtmlSha256,/^[a-f0-9]{64}$/)&&match(input.validationRunId,/^[1-9][0-9]{0,19}$/));
   check(Buffer.isBuffer(html)&&html.length>0&&Buffer.isBuffer(notices)&&notices.length>0);
   const htmlSha256=sha256(html);check(htmlSha256===input.expectedHtmlSha256);
-  const manifest={schemaVersion:1,status:'LOCKED_CANDIDATE',version:input.version,sourceCommit:input.sourceCommit,htmlSha256,htmlBytes:html.length,validationRunId:input.validationRunId,dependencies:{...dependencies},noticesSha256:sha256(notices),noticesBytes:notices.length};
+  const manifest={schemaVersion:2,status:'LOCKED_CANDIDATE',licenseAuditComplete:false,publicationAuthorized:false,version:input.version,sourceCommit:input.sourceCommit,htmlSha256,htmlBytes:html.length,validationRunId:input.validationRunId,dependencies:{...dependencies},noticesSha256:sha256(notices),noticesBytes:notices.length};
+  manifest.files=[{name:'index.html',sha256:htmlSha256,bytes:html.length},{name:'THIRD_PARTY_NOTICES.txt',sha256:manifest.noticesSha256,bytes:notices.length}];
+  manifest.pendingFiles=['LICENSE','corresponding-source-if-required'];
   const manifestBytes=Buffer.from(JSON.stringify(manifest,null,2)+'\n','utf8');
   const sums=Buffer.from(`${htmlSha256}  index.html\n${sha256(manifestBytes)}  manifest.json\n${manifest.noticesSha256}  THIRD_PARTY_NOTICES.txt\n`,'utf8');
   return {manifestBytes,sums};

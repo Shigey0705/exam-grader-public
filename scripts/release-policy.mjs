@@ -27,9 +27,23 @@ export function validateLockedControl(c){
   require(exact(c,['schemaVersion','lock','approval'])&&c.schemaVersion===1&&c.lock==='LOCKED'&&c.approval===null);
   return true;
 }
+export function validateLockedBytes(bytes){
+  const expected=Buffer.from(JSON.stringify({schemaVersion:1,lock:'LOCKED',approval:null},null,2)+'\n');
+  require(Buffer.isBuffer(bytes)&&bytes.equals(expected));
+  return validateLockedControl(JSON.parse(bytes.toString('utf8')));
+}
 export function loadLockedControl(){
-  const c=JSON.parse(readFileSync(new URL('../release/control.json',import.meta.url),'utf8'));
-  return validateLockedControl(c);
+  return validateLockedBytes(readFileSync(new URL('../release/control.json',import.meta.url)));
+}
+// Canonical raw bytes reject duplicate keys, noncanonical encodings and unknown fields.
+// Structural validation only; never grants authority to publish.
+export function parseApprovalBytes(bytes){
+  require(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=65536);
+  let a;
+  try{a=JSON.parse(bytes.toString('utf8'));}catch{fail();}
+  validateApproval(a);
+  require(bytes.equals(Buffer.from(JSON.stringify(a,null,2)+'\n')));
+  return a;
 }
 export function assertPublicationAllowed(){
   // Deliberately unconditional; cannot be bypassed by metadata or arguments.

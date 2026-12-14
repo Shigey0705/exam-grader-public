@@ -40,3 +40,5 @@
 
 - LICENSE / TERMS.md / PRIVACY.md / SECURITY.md: 独自MITライセンス・正式版向け準備文書（正式配布承認ではない）
 - docs/PUBLICATION_READINESS.md: 基準SHA・R1〜R6既存証拠・所有者確認報告・独立レビュー残課題
+
+- scripts/release-evidence.mjs / tests/release-evidence.test.mjs: 現行監査の証拠正規化・GET限定取得・ロック中の拒否試験
