@@ -25,3 +25,12 @@ PDF.js v6.5.438 の実バンドルマップで qcms、Brotli、JBIG2、OpenJPEG 
 
 ## Liberation Sans 訂正
 PDF.js上流固定コミット 0a4153349dc473ba950fc17941c5ca7eda43c1de の external/standard_fonts/README.md と LICENSE_LIBERATION に従い訂正した。実npm資産と上流の完全照合は次回検証で実施。フォント例外の適用、対応するソースの提供方法を含む再配布条件の独立レビューは未完了。正式配布を承認しない。
+
+## PR A：公開準備の最新証拠（2026-12-14）
+基準コミット124141673975b7ae5e55b1847fc540284c86b37f、[統合監査49211911062](https://github.com/Shigey0705/exam-grader-public/actions/runs/49211911062)。R1_SAFE_SUMMARYから、上流185/185（CMap168、フォント14、通知3）、pdf-lib候補ソース53/53、JSZip非縮小版4候補19/19正規化一致、固定候補9種、圧縮データ15/15、通知目印14を確認。JSZip縮小版タグ照合は成功。PDF.js workerの外部6ソースの完全分類とJSZip縮小版との原本対応は未完了。監査の completeLicenseAudit は false のまま。完全なSBOM・再配布条件の確定ではない。
+
+固定候補の内訳：@pdf-lib/standard-fonts 1.0.0、@pdf-lib/upng 1.0.1、pako 1.0.10 / 1.0.11（pdf-lib候補）、tslib 1.11.1、pako 1.0.5 / lie 3.3.0 / immediate 3.0.6 / setimmediate 1.0.5（JSZip候補）。原文通知・候補tarball SHA-256は固定監査の証拠を利用する。候補は実同梱の完全証明とは区別する。
+
+Liberation Sans 1.07.4 は上流旧GPL v2＋フォント例外。対応ソース候補（https://github.com/liberationfonts/liberation-1.7-fonts 、https://packages.debian.org/ja/source/bullseye/fonts-liberation）は確認済みだが、実物の強いハッシュ・真正性・対応関係・配布時の提供条件は未確定。CP1252は https://www.unicode.org/copyright.html の一般条件と個別条件を独立審査する。フォント圧縮リテラルの一致は原典変換の再現や完全通知保持の証明ではない。
+
+独自コードのMITは第三者のライセンスを上書きしない。正式版に含める独自MIT全文・完全第三者通知・必要対応ソースの配布方法を確定するまでR1 OPEN。現行の原文通知ファイルやビルド内容は変更しない。詳細は docs/PUBLICATION_READINESS.md。
