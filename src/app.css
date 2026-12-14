@@ -631,21 +631,25 @@ input[type=file]:disabled::file-selector-button { cursor:not-allowed; }
   .top .app-title nav { flex-basis:100%; }
 }
 
-/* Default: prior graded answer is read-only above the active answer.
-   The original list remains available for batch scoring and browsing. */
-.grade-pair-mode .grade-table-panel { display:flex;flex-direction:column;min-height:0; }
-.grade-pair-mode #grade-scroll { flex:1;min-height:0;height:auto;max-height:none; }
+/* Three persistent stages: previous reference, active row, next reference. */
+.grade-pair-mode .grade-table-panel { display:flex;flex-direction:column;min-height:0;gap:3px; }
+.grade-pair-mode #grade-scroll { flex:1.55 1 0;min-height:0;height:auto;max-height:none; }
 .grade-pair-mode #grade-list tr:not(.grade-active) { display:none; }
-.grade-pair-mode #grade-previous { flex:none;padding:6px 8px;border-bottom:2px solid #b8cce3;background:#f4f8fd;min-width:0; }
-#grade-previous-label { font-weight:700;font-size:13px;overflow-wrap:anywhere; }
-#grade-previous-image .crop-slot { height:clamp(72px,18vh,146px);min-height:0; }
+.grade-reference-stage { display:flex;flex-direction:column;flex:1 1 0;min-height:0;min-width:0;padding:4px 8px;background:#f4f8fd;border:1px solid #b8cce3; }
+.grade-stage-heading { flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 12px;font-size:13px;line-height:1.35;overflow-wrap:anywhere; }
+#grade-current-label { background:#e6effb;color:#19395e;font-weight:700;padding:4px 8px; }
+.grade-reference-image { flex:1;min-height:0;min-width:0;background:#f7f9fc; }
+.grade-reference-image .crop-slot { height:100%;min-height:0; }
 .grade-pair-mode #grade-list tr.grade-active { outline:2px solid #235ba2;outline-offset:-2px; }
 #student-sequence { font-size:13px;padding:4px 8px; }
 @media(min-width:1240px) and (min-height:760px) {
-  .grade-pair-mode #grade-scroll td { height:150px; }
-  .grade-pair-mode #grade-scroll td:nth-child(4) .crop-slot { height:132px; }
+  .grade-pair-mode #grade-scroll td { height:126px;padding-block:4px; }
+  .grade-pair-mode #grade-scroll td:nth-child(4) .crop-slot { height:110px;min-height:0; }
 }
-
+@media(max-width:1239px), (max-height:759px) {
+  .grade-pair-mode .grade-reference-stage { flex:none;min-height:130px;height:clamp(130px,23vh,210px); }
+  .grade-pair-mode #grade-scroll { flex:none;min-height:210px; }
+}
 
 .grade-pair-mode .grade-selection input,.grade-pair-mode #grade-select-heading { visibility:hidden; }
 
