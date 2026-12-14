@@ -2,7 +2,8 @@
 let gradeEpoch=0,gradeObserver=null,gradeQueue=[],gradeRunning=false,gradeTask=null,gradeOpen=false;
 let gradeQuestionId='',gradeRows=[],gradeModel=null,zoomSlot=null;
 let gradeReview=false,identityIndex=0;
-let previousGradeSlot=null,previousGradeKey='';
+let previousGradeSlot=null,previousGradeKey='',nextGradeSlot=null,nextGradeKey='';
+let gradePairMode=false,gradePairRow=null;
 function gradeStatus(message,error=false){status('grade-status',message,error);}
 function clearCrop(slot,refresh=true){
   slot.token++;slot.canvas.width=0;slot.canvas.height=0;slot.state='idle';slot.node.dataset.renderState='idle';slot.note.textContent='表示待ち';
@@ -10,8 +11,13 @@ function clearCrop(slot,refresh=true){
 }
 function stopGradeView(){
   gradeEpoch++;gradeOpen=false;
-  if(previousGradeSlot){previousGradeSlot.wanted=false;clearCrop(previousGradeSlot);previousGradeSlot=null;}
-  previousGradeKey='';$('grade-previous-image').replaceChildren();$('grade-previous').hidden=true;$('grade-content').classList.remove('grade-pair-mode');
+  for(const slot of [previousGradeSlot,nextGradeSlot])if(slot){slot.wanted=false;clearCrop(slot,false);}
+  previousGradeSlot=nextGradeSlot=null;previousGradeKey=nextGradeKey='';
+  gradePairMode=false;gradePairRow=null;
+  for(const name of ['previous','next']){
+    $('grade-'+name+'-image').replaceChildren();$(name==='next'?'grade-next-answer':'grade-previous').hidden=true;
+  }
+  $('grade-current-label').hidden=true;$('grade-content').classList.remove('grade-pair-mode');
   if($('crop-dialog').open)$('crop-dialog').close();
   clearGradeZoom();
   gradeObserver?.disconnect();gradeObserver=null;gradeQueue=[];
@@ -102,7 +108,7 @@ function focusGradeRow(row){
   lastGradeStudent=row.index;
   if(!gradeReview)syncGradePair(row);
   row.tr.focus({preventScroll:true});
-  $('grade-scroll').scrollTop=Math.max(0,row.tr.offsetTop-$('grade-list').offsetTop);
+  $('grade-scroll').scrollTop=gradePairMode?0:Math.max(0,row.tr.offsetTop-$('grade-list').offsetTop);
 }
 function openGradeView({review}={}){
   stopGradeView();
@@ -190,7 +196,7 @@ function openGradeView({review}={}){
       if(row.score.apply(points))moveGradeStudent(row,1);
     };
   }
-  applyGradeFilter();
+  applyGradeFilter(false);
   $('grade-scroll').scrollTop=0;
   const target=restoreGradeStudent??gradePositions.get(gradeQuestionId)??0;restoreGradeStudent=null;
   const targetRow=gradeRows.find(r=>r.index>=target&&!r.tr.hidden)??gradeRows.find(r=>!r.tr.hidden);
@@ -198,7 +204,7 @@ function openGradeView({review}={}){
   else if(targetRow)focusGradeRow(targetRow);else lastGradeStudent=0;
   const epoch=gradeEpoch,byNode=new Map(gradeRows.map(row=>[row.tr,row]));
   gradeObserver=new IntersectionObserver(entries=>{
-    if(epoch!==gradeEpoch||!gradeOpen)return;
+    if(epoch!==gradeEpoch||!gradeOpen||gradePairMode)return;
     for(const entry of entries){
       const row=byNode.get(entry.target);if(!row||row.tr.hidden)continue;
       for(const slot of row.slots){
@@ -207,19 +213,19 @@ function openGradeView({review}={}){
       }
     }
   },{root:$('grade-scroll'),rootMargin:'100px 0px',threshold:0});
-  for(const row of gradeRows)if(!row.tr.hidden)gradeObserver.observe(row.tr);
+  if(!gradePairMode)for(const row of gradeRows)if(!row.tr.hidden)gradeObserver.observe(row.tr);
   refreshScoreProgress();
 }
-function applyGradeFilter(){
+function applyGradeFilter(refresh=true){
   const q=template.questions.find(q=>q.id===gradeQuestionId);if(!q)return;
   for(const row of gradeRows){
     const hide=gradeReview&&roster?row.index!==identityIndex:!gradeReview&&!gradeFilterMatches(scorebook.get(row.index,q.id),q.max,$('grade-filter').value);
     if(row.tr.hidden===hide)continue;
     row.tr.hidden=hide;
-    if(hide){gradeObserver?.unobserve(row.tr);if(row.batch)row.batch.checked=false;for(const slot of row.slots){slot.wanted=false;clearCrop(slot);}}
-    else gradeObserver?.observe(row.tr);
+    if(hide){gradeObserver?.unobserve(row.tr);if(row.batch)row.batch.checked=false;for(const slot of row.slots){slot.wanted=false;clearCrop(slot,false);}}
+    else if(!gradePairMode)gradeObserver?.observe(row.tr);
   }
-  updateScoreControls();
+  if(refresh)updateScoreControls();
 }
 function moveGradeStudent(row,delta){
   const next=adjacentGradeRow(row,delta);
@@ -239,24 +245,53 @@ function activeGradeRow(){
 function gradeRowPresented(row){
   return gradeReview||$('grade-all-rows').checked||row===activeGradeRow();
 }
+// Keep the current crop pinned in the three-stage view. IntersectionObserver is
+// only for the full list: CSS-hidden or clipped rows must not clear the active image.
 function syncGradePair(row){
   const paired=gradeOpen&&!gradeReview&&!$('grade-all-rows').checked;
+  const modeChanged=paired!==gradePairMode,activeChanged=row!==gradePairRow;
+  gradePairMode=paired;gradePairRow=paired?row:null;
   $('grade-content').classList.toggle('grade-pair-mode',paired);
-  $('grade-previous').hidden=!paired;
-  for(const r of gradeRows)r.tr.classList.toggle('grade-active',r===row);
-  const last=paired&&row?scorebook.previousGrade(row.index,gradeQuestionId):null;
-  const key=last?gradeQuestionId+':'+last.student+':'+last.score:'none';
-  if(previousGradeKey===key)return;
-  previousGradeKey=key;
-  const old=previousGradeSlot;previousGradeSlot=null;
-  if(old){old.wanted=false;clearCrop(old,false);}
-  $('grade-previous-image').replaceChildren();
+  for(const id of ['grade-previous','grade-current-label','grade-next-answer'])$(id).hidden=!paired;
+  if(modeChanged||activeChanged){
+    for(const r of gradeRows)r.tr.classList.toggle('grade-active',r===row);
+    if(modeChanged){
+      gradeObserver?.disconnect();gradeObserver?.takeRecords();
+    }
+    if(paired){
+      for(const r of gradeRows)if(r!==row)for(const slot of r.slots){
+        if(slot.wanted||slot.state!=='idle'){slot.wanted=false;clearCrop(slot,false);}
+      }
+    }else if(modeChanged){
+      for(const r of gradeRows)if(!r.tr.hidden)gradeObserver?.observe(r.tr);
+    }
+  }
+  if(paired&&row)for(const slot of row.slots){slot.wanted=true;enqueueCrop(slot);}
   const q=template.questions.find(q=>q.id===gradeQuestionId);
-  if(!last||!q){$('grade-previous-label').textContent='前の回答はありません';return;}
-  const s=state.students[last.student],region=offsetRegion(q.regions.answer,s),record=state.answers[s.doc];
-  $('grade-previous-label').textContent='直前に採点した回答（参照専用） 学籍番号 '+s.id+' ／ '+grade(last.score,q.max).mark+' '+last.score+' / '+q.max+' 点';
-  previousGradeSlot=makeCrop($('grade-previous-image'),'前回の解答欄',record,s.start+region.page-1,region);
-  previousGradeSlot.wanted=true;enqueueCrop(previousGradeSlot);
+  $('grade-current-label').textContent=row?'採点中　学籍番号 '+state.students[row.index].id:'採点中　表示対象なし';
+  const last=paired&&row&&q?scorebook.previousGrade(row.index,gradeQuestionId):null;
+  const next=paired&&row&&q?adjacentGradeRow(row,1):null;
+  const prevKey=last?gradeQuestionId+':'+last.student+':'+last.score:'none';
+  const nextKey=next?gradeQuestionId+':'+next.index:'none';
+  if(previousGradeKey!==prevKey){
+    previousGradeKey=prevKey;
+    if(previousGradeSlot){previousGradeSlot.wanted=false;clearCrop(previousGradeSlot,false);}
+    previousGradeSlot=null;$('grade-previous-image').replaceChildren();
+    $('grade-previous-label').textContent=last?'学籍番号 '+state.students[last.student].id+' ／ '+grade(last.score,q.max).mark+' '+last.score+' / '+q.max+' 点':'前の回答はありません';
+    if(last)previousGradeSlot=makeGradeReference('grade-previous-image','前回の解答欄',last.student,q);
+  }
+  if(nextGradeKey!==nextKey){
+    nextGradeKey=nextKey;
+    if(nextGradeSlot){nextGradeSlot.wanted=false;clearCrop(nextGradeSlot,false);}
+    nextGradeSlot=null;$('grade-next-image').replaceChildren();
+    $('grade-next-label').textContent=next?'学籍番号 '+state.students[next.index].id:'次の回答はありません';
+    if(next)nextGradeSlot=makeGradeReference('grade-next-image','次の解答欄',next.index,q);
+  }
+}
+function makeGradeReference(container,label,index,q){
+  const s=state.students[index],region=offsetRegion(q.regions.answer,s),record=state.answers[s.doc];
+  const slot=makeCrop($(container),label,record,s.start+region.page-1,region);
+  slot.wanted=true;enqueueCrop(slot);return slot;
 }
 function updateGradeDesk(){
   if(!gradeOpen||gradeReview)return;
