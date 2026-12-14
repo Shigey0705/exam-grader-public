@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {BUNDLES,auditPayload} from './audit-inventory.mjs';
 import {verifyUpstreamAssets} from './audit-upstream-assets.mjs';
+import {classifyWorkerMap} from './audit-final-evidence.mjs';
 const root=process.argv[2];
 const html=readFileSync('dist/index.html','utf8');
 const start=html.indexOf('const embedded = '),end=html.indexOf(';\n',start);
@@ -33,16 +34,18 @@ assert.equal(provenance.jszipTagBlob,jszipBlob,'JSZip candidate report mismatch'
 assert.equal(provenance.jszipTagMatch,true,'JSZip tag match not established');
 const packages=['pdfjs-dist','pdf-lib','jszip'].map(name=>{const p=JSON.parse(readFileSync(join(root,name,'package.json'),'utf8'));return {name,version:p.version,license:p.license,dependencies:p.dependencies||{},optionalDependencies:p.optionalDependencies||{}};});
 const maps=[];
+let workerExternal=[];
 for(const path of bundles){
   const mapPath=join(root,path+'.map');
   if(!existsSync(mapPath)){maps.push({path,status:'missing; unresolved'});continue;}
   const m=JSON.parse(readFileSync(mapPath,'utf8'));
+  if(path==='pdfjs-dist/build/pdf.worker.mjs')workerExternal=classifyWorkerMap(m);
   const sources=m.sources;
   assert.ok(Array.isArray(sources)&&sources.every(s=>typeof s==='string'),'invalid source map '+path);
   const external=sources.filter(s=>/node_modules|vendor|third_party|external|pako|upng|tslib|standard.font/i.test(s));
   maps.push({path,count:sources.length,sources,external,status:'inventory only; provenance and licenses unresolved'});
 }
-const report={htmlSha256:sha(Buffer.from(html)),inventory,packages,maps,provenance,upstreamAssets,completeLicenseAudit:false};
+const report={htmlSha256:sha(Buffer.from(html)),inventory,packages,maps,provenance,upstreamAssets,supplement:{fontProjections:provenance.fontProjections,workerExternal,completeLicenseAudit:false},completeLicenseAudit:false};
 writeFileSync('dist/bundle-inventory.json',JSON.stringify(report,null,2)+'\n');
 for(const x of inventory)console.log('BUNDLE',x.path,x.bytes,x.sha256);
 console.log('PACKAGE METADATA',JSON.stringify(packages));

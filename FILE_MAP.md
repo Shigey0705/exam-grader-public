@@ -42,3 +42,5 @@
 - docs/PUBLICATION_READINESS.md: 基準SHA・R1〜R6既存証拠・所有者確認報告・独立レビュー残課題
 
 - scripts/release-evidence.mjs / tests/release-evidence.test.mjs: 現行監査の証拠正規化・GET限定取得・ロック中の拒否試験
+
+- scripts/audit-final-evidence.mjs / tests/audit-final-evidence.test.mjs / docs/R1_R3_FINAL_EVIDENCE.md: 固定原典のAFM/文字コード投影、worker外部候補、安全補足要約、R1/R3未確定事項

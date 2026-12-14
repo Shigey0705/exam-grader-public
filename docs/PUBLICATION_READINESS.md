@@ -34,3 +34,6 @@
 GitHub Releases無料配布、Windows Chrome、手動保存、Immutable Releases（設定未確認）、TERMS/PRIVACY/SECURITYを基本とする。第三者によるMIT上の権利を独自運用条件で制限しない。配布物には独自MIT全文、完全な第三者通知、必要な対応ソース、manifest、SHA256SUMSを含める設計とする。対応ソースの提供方法とライセンス義務は確定前に独立レビューを受ける。
 
 PR Aは文書のみ。現行の架空データ専用表示、実行時の確認、HTML生成、採点・PDF出力・保存形式、依存・ワークフロー、release/control.json、RELEASE_GATE.mdは変更しない。次のPR Bでは現行pull_request監査の真正性照合・模擬公開・正式版の制御設計を別途承認後に扱う。正式版生成・書き込み権限・ロック解除・公開は別途明示承認。全RはOPEN。今回独立レビュー未実施、正式版未生成。
+
+## R1/R3証拠補完
+詳細と未完了事項は [R1_R3_FINAL_EVIDENCE.md](R1_R3_FINAL_EVIDENCE.md)。正式版生成・公開は未承認、全R OPEN・LOCKED。独立レビュー・対応ソース・縮小再現・網羅脆弱性評価は未完了。
