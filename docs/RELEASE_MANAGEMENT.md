@@ -63,3 +63,14 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 - これらは受領したAPI proof、審査文書bytes、既存監査receipt、候補receiptの整合性検査であり、API輸送の真正性、審査内容、承認の実在を単独で証明しない。実際のreadOnlyEvidenceの取得時点はsourceがmainの時点とし、以後の証拠の真正性・変更なしの確認、候補runの実API照合、承認済み全hashから実package/公開adapterへ安全に受渡す経路は有効化承認時に接続する。caller入力だけで許可することは禁止。生成/公開の権限付与、正式候補生成、候補ハッシュ確定、公開は今回の対象外。
 - release-publish.yml: 既存manual/read-only/初回/所有者/main/5分/固定checkoutのまま、locked-checkにproduction Environmentを指定し、新旧配布管理単体を実行する形に変更。今は実行しない。書込みjob、contents:write、秘密情報、外部公開を追加しない。実際のEnvironment承認・Immutable/API権限・公開専用jobは別途承認後の有効化時に実在確認する。
 - ローカルNode22.16.0、架空の新規19件＋既存18件=37/37合格。正式候補生成・実API・Actions・全体統合監査は未実施。今回の変更は準備であり正式認可ではない。マージ・ロック解除・正式版生成・公開・再試行・追加Colab・Codex・有料登録・実生徒データ禁止。
+
+## 最終自動配布実装（承認3段階・通常LOCKED）
+第1回承認は実装PRだけ。既存PR #35（e599563f2f920ed04c560458d326dba0300b156a、Run 49455780204、400/400・16/16、preview SHA-256 ef3ba8ec6841eb1fbc7027057ab347325cd6f086b29eeffcc777ca145597ca9c）を基準とする。control.json、全R OPEN、通常CLIの正式版拒否、統合workflow、採点機能と依存は変更しない。
+
+追加の承認記録用PRを廃止し、同一の最終マージ済みPRに所有者が投稿する未編集の正規JSONコメントを段階別の明示承認記録とする。これは従前のPR #35の別承認PR方式を置き換える実行経路であり、旧純粋検査は互換性のため残す。コメントは実GitHub APIから取得し、投稿者・所属PR・未編集・内容・日時、main固定SHA、所有者マージ、初回run、既存監査全ジョブ/ステップ/ログ/Artifact 0を確認する。コメント形状だけでは認可しない。認可は実行内の能力に限定し、永続的なロック解除を行わない。
+- 第2回承認後、最終PRのマージ・初回自動統合監査が合格し、独立審査とWindows不足記録を受理した場合だけ、候補生成コメントを投稿する。候補ジョブはread-only。固定previewを再現し、既存hash一致・同梱inventoryを確認し、文言とCSPハッシュだけを確定変換する。既存デモの対象確認を1回行い、固定3対応ソースの実物hashと全9payload hashを記録し、一時ファイルを消去。HTML/配布物/秘密/実データをArtifact・ログへ出さない。正式候補は未公開で、実機不足記録は同一preview hashの既存実機で補う。最新previewが手元にない場合は許可されたローカル生成が必要（Colab追加禁止）。
+- 独立審査は実在する審査担当者がR1/R2/R3、Liberation対応ソース提供・Win1252許諾/通知・JSZip再現省略可否・PDF.js外部依存/脆弱性・残存リスクを判断する。R4〜R6の既存証拠を再利用。別GitHubアカウントの審査コメント、または実際に受領した独立審査報告書のSHA-256付き所有者記録を使用する。後者は所有者による外部審査の申告で、APIは審査者の身元・専門性・法的正しさを保証しない。実際の審査なしに記録を作ってはならない。Windows記録はOS/Chrome実版・120人の復元/出力秒数・ピークMiB・実用viewport・マウス・所有者受入。学校運用3項目は確認済み。個人情報をコメントしない。
+- 第3回承認後だけ、候補run/receipt digestを結合した別の公開コメントを投稿する。productionの既存保護ルールを通過し、GitHub APIの実際のownerによる環境承認履歴とImmutable設定enabled:trueを照合する。環境の画面上のReview deploymentsは第3回承認のGitHub側実行操作で、独立審査を代替しない。Immutable GETにはAdministration:readが必要。通常GITHUB_TOKENで取得不能なら公開前停止。必要なら別途明示許可されたリポジトリ限定・短命・Administration:read資格情報をproductionのRELEASE_ADMIN_READ_TOKENへ登録する（今回登録なし、トークンをチャット/PRに載せない）。設定変更・資格情報登録は今回行わない。
+- 公開ジョブだけcontents:write。候補と同じ固定入力から再生成し全9バイトhash一致、manifest v4とSHA256SUMSの計11assetを生成。既存の原子的タグ確保・draft・全asset size/digest・再認可・immutable publish・匿名取得hash照合を再利用する。自動再試行なし、上書き・削除なし。失敗時は停止。公開後検証失敗なら公開済みの可能性を明示する。公開されているソースや管理者手動操作を技術的に完全拘束するものではない。
+- 受入記録用の正規JSONは scripts/release-live-checks.mjs の厳密な形式。先頭マーカーは EXAM_GRADER_REVIEW_V1 または EXAM_GRADER_RELEASE_V1（半角空白に続くコンパクトJSON）。候補/公開はstageを最初のキーとする。記録は必要な証拠が揃った後、各承認段階で作成する。現時点で実承認・正式候補・公開物は作成しない。
+- 実行経路には scripts/release-live-{checks,auth,run}.mjs、release-publish.mjs、release-publish.yml を使用する。追加の準備用PR・重複監査を設けない。未確認の実行結果は成功扱いしない。

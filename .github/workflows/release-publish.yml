@@ -1,35 +1,71 @@
-name: Locked release preparation
+name: Authorized candidate and immutable release
 on:
-  workflow_dispatch:
-    inputs:
-      confirm_locked_check:
-        description: Confirm read-only synthetic release preparation
-        type: boolean
-        required: true
-        default: false
-permissions:
-  contents: read
+  issue_comment:
+    types: [created]
+permissions: {}
 concurrency:
-  group: release-preparation-locked
+  group: exam-grader-authorized-release
   cancel-in-progress: false
 jobs:
-  locked-check:
-    if: github.repository == 'Shigey0705/exam-grader-public' && github.event.repository.private == false && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
-    environment: production
+  candidate:
+    if: >-
+      github.repository == 'Shigey0705/exam-grader-public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.pull_request &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.run_attempt == 1 &&
+      startsWith(github.event.comment.body, 'EXAM_GRADER_RELEASE_V1 {"stage":"candidate",')
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Confirm read-only preparation
-        env:
-          CONFIRM: ${{ inputs.confirm_locked_check }}
-        run: test "$CONFIRM" = true
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Verify locked release preparation
+      - name: Execute authorized candidate
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
-          node --test tests/release-publish.test.mjs tests/release-authorization.test.mjs
-          echo 'Release preparation tested; publication remains LOCKED.'
+          node scripts/release-live-run.mjs candidate
+  publish:
+    if: >-
+      github.repository == 'Shigey0705/exam-grader-public' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.event.issue.pull_request &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.run_attempt == 1 &&
+      startsWith(github.event.comment.body, 'EXAM_GRADER_RELEASE_V1 {"stage":"publish",')
+    environment: production
+    permissions:
+      contents: write
+      actions: read
+      issues: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Execute authorized immutable release
+        env:
+          RELEASE_TOKEN: ${{ github.token }}
+          RELEASE_ADMIN_READ_TOKEN: ${{ secrets.RELEASE_ADMIN_READ_TOKEN }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)'
+          node scripts/release-live-run.mjs publish
