@@ -1,14 +1,14 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import {assertPublicationAllowed} from './release-policy.mjs';
+import {assertGenerationAllowed} from './release-policy.mjs';
 import {releaseTemplate,releaseScript} from './release-package.mjs';
 
 const root = process.argv[2];
 const requestedMode=process.argv[3]??'spike';
 const formal=requestedMode==='release';
 // The existing unconditional guard runs before any dependency or output access.
-if(formal){try{assertPublicationAllowed();}catch(e){throw Error('Formal release blocked; see docs/RELEASE_GATE.md',{cause:e});}}
+if(formal){try{assertGenerationAllowed();}catch(e){throw Error('Formal release blocked; see docs/RELEASE_GATE.md',{cause:e});}}
 const mode=formal?'preview':requestedMode;
 if(!['spike','preview'].includes(mode))throw Error('Formal release blocked; see docs/RELEASE_GATE.md');
 if (!root) throw new Error('package extraction directory required');

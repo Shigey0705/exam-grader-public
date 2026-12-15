@@ -49,3 +49,8 @@ export function assertPublicationAllowed(){
   // Deliberately unconditional; cannot be bypassed by metadata or arguments.
   throw Error('Publication LOCKED: STEP 5-4 has no release authorization path');
 }
+
+// Separate generation entry; no approval record or environment can activate it yet.
+export function assertGenerationAllowed(){
+  throw Error('Generation LOCKED: no formal candidate authorization path');
+}
