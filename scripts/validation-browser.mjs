@@ -45,6 +45,20 @@ function sheet(count,first=1){
 function invalidPdf({catalog='',page='',streamExtra='',image='',extraObjects=[],width=200,height=160,version='1.4'}={}){
   return serialize(['<< /Type /Catalog /Pages 2 0 R '+catalog+' >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+width+' '+height+'] /Resources << '+(image?'/XObject << /Im1 5 0 R >>':'')+' >> /Contents 4 0 R '+page+' >>',stream(streamExtra,ascii('0 0 0 rg 20 20 20 20 re f')), ...(image?[stream(image,ascii('x'))]:[]),...extraObjects],version);
 }
+// Tiny synthetic mask PDFs; oversized cases declare dimensions only, never allocate a large raster.
+function maskPdf(kind,width=1,height=1){
+  const hard=kind==='Mask';
+  const dict='/Type /XObject /Subtype /Image /Width '+width+' /Height '+height+
+    (hard?' /ImageMask true /BitsPerComponent 1':' /ColorSpace /DeviceGray /BitsPerComponent 8');
+  return serialize([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 160] /Resources << /XObject << /Im1 5 0 R >> >> /Contents 4 0 R >>',
+    stream('',ascii('q 20 0 0 20 20 20 cm /Im1 Do Q')),
+    stream('/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /'+kind+' 6 0 R',Buffer.from([0,0,0])),
+    stream(dict,Buffer.from([hard?0:255]))
+  ]);
+}
 function manySmallPages(count){
   const kids=Array.from({length:count},(_,i)=>(i+4)+' 0 R');
   return serialize(['<< /Type /Catalog /Pages 2 0 R >>',
@@ -84,6 +98,10 @@ try{
     ['attachment',invalidPdf({catalog:'/Names << /EmbeddedFiles << /Names [] >> >>'})],
     ['form',invalidPdf({catalog:'/AcroForm << /Fields [] >>'})],
     ['external-stream',invalidPdf({streamExtra:'/F (synthetic.txt)'})],
+    ['brotli-stream',invalidPdf({streamExtra:'/Filter /BrotliDecode'})],
+    ['brotli-image',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/BrotliDecode]'})],
+    ['oversize-smask',maskPdf('SMask',5000,5000)],
+    ['oversize-mask',maskPdf('Mask',10001,1)],
     ['oversize-image',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 5000 /Height 5000 /ColorSpace /DeviceGray /BitsPerComponent 8'})],
     ['jpx',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /JPXDecode'})],
     ['jbig2',invalidPdf({image:'/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode'})],
@@ -96,6 +114,16 @@ try{
   await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('答案を取り込みました')&&!document.querySelector('#answers').disabled);
   assert.equal(await page.locator('#student-list tr').count(),1);
   assert.match(await page.locator('#student-list tr').first().innerText(),/composite-geometry\.pdf/);
+  for(const kind of ['SMask','Mask']){
+    await page.locator('#answers').setInputFiles(file('small-'+kind+'.pdf','application/pdf',maskPdf(kind)));
+    await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('答案を取り込みました')&&!document.querySelector('#answers').disabled);
+    assert.equal(await page.locator('#student-list tr').count(),1);
+    await page.locator('#tab-setup').click();
+    await page.locator('#preview-doc').selectOption('a0');
+    await page.waitForFunction(()=>document.querySelector('#preview-status').textContent==='ページ 1 / 1');
+    assert.ok(await page.locator('#pdf-preview').evaluate(c=>c.width>0&&c.height>0));
+    await page.locator('#tab-import').click();
+  }
   await page.locator('#answers').setInputFiles(file('baseline.pdf','application/pdf',invalidPdf()));
   await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('答案を取り込みました')&&!document.querySelector('#answers').disabled);
   for(const [name,b] of cases){
@@ -103,6 +131,8 @@ try{
     await page.waitForFunction(()=>document.querySelector('#import-status').textContent.includes('取り込み失敗')&&!document.querySelector('#answers').disabled);
     assert.equal(await page.locator('#student-list tr').count(),1);
     assert.match(await page.locator('#student-list tr').first().innerText(),/baseline\.pdf/);
+    if(name==='brotli-stream'||name==='brotli-image')assert.match(await page.locator('#import-status').innerText(),/BrotliDecode|未対応の画像形式/);
+    if(name==='oversize-smask'||name==='oversize-mask')assert.match(await page.locator('#import-status').innerText(),/画像寸法が上限外/);
     if(name==='icc-based')assert.match(await page.locator('#import-status').innerText(),/ICCカラープロファイルは未対応/);
     if(name==='icc-output-intent')assert.match(await page.locator('#import-status').innerText(),/ICC出力インテントは未対応/);
     console.log('Rejected synthetic PDF:',name,await page.locator('#import-status').innerText());
