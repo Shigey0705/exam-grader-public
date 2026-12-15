@@ -77,3 +77,6 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 
 ## 受入記録の簡素化（所有者指示・最終限定修正）
 2026-12-15 所有者は独立審査・Windows実機確認の双方の合格を報告し、詳細報告書・実測値を自動配布の必須入力から削除するよう指示した。上記PR #36の詳細証拠登録条件をこの節で置き換える。実際の独立審査・実機試験そのもの、ライセンス義務、安全性判断を免除する意味ではない。所有者の確認を受入証拠とし、未取得の第三者資料、OS/Chrome版、時間、メモリ等を推測・捏造しない。機械による独立確認と所有者報告を区別する。候補生成コメントは既存stage/version/sourceCommit/validationRunId/previewSha256/gates/schoolConfirmed/independentReviewAcceptedにwindowsAccepted:trueを含む正規JSON。別審査コメントID、報告書SHA-256、Windows測定値の登録は不要。候補receiptはgenerationSha256で所有者の受入記録を固定し、全9payload hash等を維持。manifest v5にはOWNER_REPORTEDの受入区分を明記する。既存の公開承認、production、Immutable設定確認、固定SHA、全統合監査、対応ソース・通知、全ファイルhash、LOCKED、停止条件を変更しない。追加実機試験・独立審査の反復・追加承認を要求しない。今回の限定修正は既にマージ済みのPR #36への必要最小限の訂正で、採点機能や依存を変更しない。
+
+## 候補生成の認可エラー限定修正
+Run 49462249121 (attempt 1) は Release stopped: merged PR で停止、公開・Artifact 0。接続機能のGET /pulls/37ではnumber/merged/merged_by/merge_commit_sha/base/headの全条件が一致。失敗時のrunner内API応答本文は未記録で不一致フィールドは特定不能。公開PRの取得だけを認証なしの固定GitHub REST 2022-11-28 GETへ変更し、同一の所有者・マージ・固定SHA・両repo条件を個別検査する（closedも明示確認）。認証済みrun・コメント・main・監査・公開認可・production・immutable・ハッシュの検査は維持。認可を迂回せず、部分応答・不一致は停止、API再試行なし。追加修正PRは今回1件、修正後の初回実行のみ、既存第3回承認を維持。採点・依存・公開設定・ロックに変更なし。

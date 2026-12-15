@@ -23,6 +23,26 @@ async function get(path,{log=false,admin=false}={}){
 }
 const repoOK=r=>r?.full_name===repo&&r.private===false;
 const successful=r=>r?.status==='completed'&&r.conclusion==='success';
+// Public PR metadata is read independently of the job credential. Preserve every
+// owner/merge/source/repository check; do not accept a partial or contradictory reply.
+export function verifyMergedPR(pr,prNum,source){
+  check(pr?.number===prNum,'merged PR number');
+  check(pr.merged===true&&pr.state==='closed','merged PR state');
+  check(pr.merged_by?.login===owner,'merged PR owner');
+  check(pr.merge_commit_sha===source,'merged PR SHA');
+  check(pr.base?.ref==='main','merged PR base');
+  check(repoOK(pr.base?.repo),'merged PR base repository');
+  check(repoOK(pr.head?.repo),'merged PR head repository');
+  check(hex(pr.head.sha,40),'merged PR head SHA');
+  return pr;
+}
+async function mergedPR(prNum,source){
+  check(Number.isSafeInteger(prNum)&&prNum>0&&hex(source,40),'merged PR lookup');
+  const res=await fetch(api+'/pulls/'+prNum,{headers:{Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},redirect:'error',signal:AbortSignal.timeout(30000)});
+  check(res.status===200,'merged PR GET '+res.status);
+  const pr=JSON.parse((await responseBytes(res,8*1024*1024)).toString('utf8'));
+  return verifyMergedPR(pr,prNum,source);
+}
 async function listRun(runId,kind){
   const r=await get('/actions/runs/'+runId+'/'+kind+'?per_page=100&page=1');
   check(Array.isArray(r[kind])&&r.total_count===r[kind].length&&r[kind].length<100,'incomplete run list');return r[kind];
@@ -60,8 +80,7 @@ export async function authorize(stage){
   const cmd=await comment(commandId,prNum,owner);check(cmd.body===e.comment.body&&cmd.created_at===e.comment.created_at,'event command changed');
   const r=parseRecord(cmd.body,PREFIX);check(r.stage===stage&&r.sourceCommit===source,'command scope');
   const current=await get('/actions/runs/'+runId);check(String(current.id)===runId&&current.path===workflow&&current.head_sha===source&&current.event==='issue_comment'&&current.run_attempt===1&&current.actor?.login===owner&&current.triggering_actor?.login===owner&&repoOK(current.repository)&&repoOK(current.head_repository)&&current.status==='in_progress','live run');
-  await mainIs(source);const pr=await get('/pulls/'+prNum);
-  check(pr.number===prNum&&pr.merged===true&&pr.merged_by?.login===owner&&pr.merge_commit_sha===source&&pr.base?.ref==='main'&&repoOK(pr.base.repo)&&repoOK(pr.head.repo)&&hex(pr.head.sha,40),'merged PR');
+  await mainIs(source);const pr=await mergedPR(prNum,source);
   const gc=stage==='candidate'?cmd:await comment(validatePublication(r).generationCommentId,prNum,owner);
   const g=validateGeneration(parseRecord(gc.body,PREFIX));check(g.sourceCommit===source&&g.version===r.version,'generation source');
   await audit(g,pr);
