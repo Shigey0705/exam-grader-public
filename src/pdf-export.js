@@ -13,7 +13,7 @@ async function digestBytes(bytes){return Array.from(new Uint8Array(await crypto.
 function rejectActivePdf(doc){
   const L=exportLib,seen=new Set();
   const blockedKeys=new Set(['OPI','A','AA','OpenAction','JS','JavaScript','Annots','AcroForm','XFA','EmbeddedFiles','EF','AF','RichMedia','Launch','URI','SubmitForm','ImportData','Collection','Names','Perms','Encrypt']);
-  const blockedNames=new Set(['Crypt','JPXDecode','JBIG2Decode','JavaScript','Launch','GoToR','GoToE','URI','SubmitForm','ImportData','Rendition','RichMedia','Movie','Sound','FileAttachment','EmbeddedFile','Filespec','Action','Widget','Link','Screen','3D']);
+  const blockedNames=new Set(['Crypt','JPXDecode','JBIG2Decode','BrotliDecode','JavaScript','Launch','GoToR','GoToE','URI','SubmitForm','ImportData','Rendition','RichMedia','Movie','Sound','FileAttachment','EmbeddedFile','Filespec','Action','Widget','Link','Screen','3D']);
   let count=0;
   function walk(obj,depth=0){
     if(!obj||seen.has(obj))return;
@@ -27,7 +27,7 @@ function rejectActivePdf(doc){
         const w=obj.lookup(L.PDFName.of('Width')),h=obj.lookup(L.PDFName.of('Height'));
         if(!(w instanceof L.PDFNumber)||!(h instanceof L.PDFNumber)||!Number.isSafeInteger(w.asNumber())||!Number.isSafeInteger(h.asNumber())||w.asNumber()<=0||h.asNumber()<=0||w.asNumber()>10000||h.asNumber()>10000||w.asNumber()*h.asNumber()>12000000)throw Error('画像寸法が上限外です');
         const filter=obj.lookup(L.PDFName.of('Filter'));const filters=filter instanceof L.PDFArray?filter.asArray():[filter];
-        if(filters.some(f=>f instanceof L.PDFName&&['JPXDecode','JBIG2Decode','Crypt'].includes(f.decodeText())))throw Error('未対応の画像形式');
+        if(filters.some(f=>f instanceof L.PDFName&&['JPXDecode','JBIG2Decode','BrotliDecode','Crypt'].includes(f.decodeText())))throw Error('未対応の画像形式');
       }
       for(const [k,v] of obj.entries()){const key=k.decodeText();if(key==='OutputIntents')throw Error('ICC出力インテントは未対応です');if(key==='Annots'){const a=doc.context.lookup(v);if(a instanceof L.PDFArray&&a.size()===0)continue;}if(blockedKeys.has(key))throw Error('未対応または危険なPDF要素：'+key);walk(v,depth+1);}
     }else if(obj instanceof L.PDFArray){for(let i=0;i<obj.size();i++)walk(obj.get(i),depth+1);}
