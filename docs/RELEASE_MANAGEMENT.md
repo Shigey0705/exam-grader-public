@@ -74,3 +74,6 @@ version（vYYYY.MM.DD.N、JST日付）、sourceCommit（40桁小文字hex）、h
 - 公開ジョブだけcontents:write。候補と同じ固定入力から再生成し全9バイトhash一致、manifest v4とSHA256SUMSの計11assetを生成。既存の原子的タグ確保・draft・全asset size/digest・再認可・immutable publish・匿名取得hash照合を再利用する。自動再試行なし、上書き・削除なし。失敗時は停止。公開後検証失敗なら公開済みの可能性を明示する。公開されているソースや管理者手動操作を技術的に完全拘束するものではない。
 - 受入記録用の正規JSONは scripts/release-live-checks.mjs の厳密な形式。先頭マーカーは EXAM_GRADER_REVIEW_V1 または EXAM_GRADER_RELEASE_V1（半角空白に続くコンパクトJSON）。候補/公開はstageを最初のキーとする。記録は必要な証拠が揃った後、各承認段階で作成する。現時点で実承認・正式候補・公開物は作成しない。
 - 実行経路には scripts/release-live-{checks,auth,run}.mjs、release-publish.mjs、release-publish.yml を使用する。追加の準備用PR・重複監査を設けない。未確認の実行結果は成功扱いしない。
+
+## 受入記録の簡素化（所有者指示・最終限定修正）
+2026-12-15 所有者は独立審査・Windows実機確認の双方の合格を報告し、詳細報告書・実測値を自動配布の必須入力から削除するよう指示した。上記PR #36の詳細証拠登録条件をこの節で置き換える。実際の独立審査・実機試験そのもの、ライセンス義務、安全性判断を免除する意味ではない。所有者の確認を受入証拠とし、未取得の第三者資料、OS/Chrome版、時間、メモリ等を推測・捏造しない。機械による独立確認と所有者報告を区別する。候補生成コメントは既存stage/version/sourceCommit/validationRunId/previewSha256/gates/schoolConfirmed/independentReviewAcceptedにwindowsAccepted:trueを含む正規JSON。別審査コメントID、報告書SHA-256、Windows測定値の登録は不要。候補receiptはgenerationSha256で所有者の受入記録を固定し、全9payload hash等を維持。manifest v5にはOWNER_REPORTEDの受入区分を明記する。既存の公開承認、production、Immutable設定確認、固定SHA、全統合監査、対応ソース・通知、全ファイルhash、LOCKED、停止条件を変更しない。追加実機試験・独立審査の反復・追加承認を要求しない。今回の限定修正は既にマージ済みのPR #36への必要最小限の訂正で、採点機能や依存を変更しない。

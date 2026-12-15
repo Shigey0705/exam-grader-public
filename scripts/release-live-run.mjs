@@ -48,7 +48,7 @@ async function execute(stage){
     const {files,hashes}=await build(root,c);
     if(stage==='candidate'){
       writeFileSync('dist/index.html',files['index.html']);run('node',['scripts/demo-browser.mjs',root]);await recheckGeneration(cap);
-      receipt={schemaVersion:1,status:'CANDIDATE_VERIFIED_NOT_PUBLISHED',sourceCommit:c.source,version:c.g.version,validationRunId:c.g.validationRunId,candidateRunId:c.runId,generationCommentId:c.generationId,generationSha256:sha(Buffer.from(c.generationBody)),reviewSha256:c.g.reviewSha256,payloadSha256:hashes,browser:'PASS'};
+      receipt={schemaVersion:1,status:'CANDIDATE_VERIFIED_NOT_PUBLISHED',sourceCommit:c.source,version:c.g.version,validationRunId:c.g.validationRunId,candidateRunId:c.runId,generationCommentId:c.generationId,generationSha256:sha(Buffer.from(c.generationBody)),payloadSha256:hashes,browser:'PASS'};
       validateReceipt(receipt,c.g,c.generationId,receipt.generationSha256,c.runId);
     }else{
       check(PAYLOAD_NAMES.every(n=>hashes[n]===c.receipt.payloadSha256[n]),'rebuilt payload differs');
