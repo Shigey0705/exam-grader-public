@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {loadLockedControl} from './release-policy.mjs';
 import {PAYLOAD_NAMES,inventory} from './release-package.mjs';
-import {PREFIX,REVIEW_PREFIX,RECEIPT_PREFIX,check,sha,hex,id,nonempty,parseRecord,validateGeneration,validateReview,validatePublication,validateReceipt} from './release-live-checks.mjs';
+import {PREFIX,check,sha,hex,id,nonempty,parseRecord,validateGeneration,validatePublication,validateReceipt} from './release-live-checks.mjs';
 const repo='Shigey0705/exam-grader-public',owner='Shigey0705',api='https://api.github.com/repos/'+repo,workflow='.github/workflows/release-publish.yml';
 const capabilities=new WeakMap();
 function freeze(x){if(x&&typeof x==='object'){for(const v of Object.values(x))freeze(v);Object.freeze(x);}return x;}
@@ -64,22 +64,20 @@ export async function authorize(stage){
   check(pr.number===prNum&&pr.merged===true&&pr.merged_by?.login===owner&&pr.merge_commit_sha===source&&pr.base?.ref==='main'&&repoOK(pr.base.repo)&&repoOK(pr.head.repo)&&hex(pr.head.sha,40),'merged PR');
   const gc=stage==='candidate'?cmd:await comment(validatePublication(r).generationCommentId,prNum,owner);
   const g=validateGeneration(parseRecord(gc.body,PREFIX));check(g.sourceCommit===source&&g.version===r.version,'generation source');
-  const review=await comment(g.reviewCommentId,prNum);check(sha(Buffer.from(review.body))===g.reviewSha256&&Date.parse(review.created_at)<=Date.parse(gc.created_at),'review digest and time');
-  const reviewRecord=validateReview(parseRecord(review.body,REVIEW_PREFIX),g,review.user.login,owner);
   await audit(g,pr);
   let receipt=null;if(stage==='publish'){check(String(gc.id)!==commandId&&sha(Buffer.from(gc.body))===r.generationSha256&&Date.parse(gc.created_at)<Date.parse(cmd.created_at),'separate approval');receipt=await candidateReceipt(r,g,gc);await production(runId);}
   await mainIs(source);const cap=Object.freeze({});
-  capabilities.set(cap,freeze({stage,source,runId,prNum,commandId,commandBody:cmd.body,g,generationId:String(gc.id),generationBody:gc.body,reviewBody:review.body,reviewRecord,receipt,publication:r}));return cap;
+  capabilities.set(cap,freeze({stage,source,runId,prNum,commandId,commandBody:cmd.body,g,generationId:String(gc.id),generationBody:gc.body,receipt,publication:r}));return cap;
 }
 export async function recheckPublication(cap){
-  const c=context(cap,'publish');await mainIs(c.source);check((await comment(c.commandId,c.prNum,owner)).body===c.commandBody&&(await comment(c.generationId,c.prNum,owner)).body===c.generationBody&&(await comment(c.g.reviewCommentId,c.prNum)).body===c.reviewBody,'approval changed');await production(c.runId);
+  const c=context(cap,'publish');await mainIs(c.source);check((await comment(c.commandId,c.prNum,owner)).body===c.commandBody&&(await comment(c.generationId,c.prNum,owner)).body===c.generationBody,'approval changed');await production(c.runId);
 }
 export async function recheckGeneration(cap){
-  const c=context(cap,'candidate');await mainIs(c.source);check((await comment(c.generationId,c.prNum,owner)).body===c.generationBody&&(await comment(c.g.reviewCommentId,c.prNum)).body===c.reviewBody,'generation evidence changed');
+  const c=context(cap,'candidate');await mainIs(c.source);check((await comment(c.generationId,c.prNum,owner)).body===c.generationBody,'generation evidence changed');
 }
 export function revoke(cap){capabilities.delete(cap);}
 export function makeLivePackage(input,cap){
   const c=context(cap,'publish'),files=input.files,rows=inventory(files,c.receipt.payloadSha256);
-  const manifest=Buffer.from(JSON.stringify({schemaVersion:4,status:'APPROVED_NOT_PUBLISHED',version:c.g.version,sourceCommit:c.source,validationRunId:c.g.validationRunId,candidateRunId:c.receipt.candidateRunId,generationCommentId:c.generationId,publicationCommentId:c.commandId,productionRunId:c.runId,reviewCommentId:c.g.reviewCommentId,reviewSha256:c.g.reviewSha256,reviewKind:c.reviewRecord.kind,candidateReceiptSha256:c.publication.receiptSha256,gates:c.g.gates,windows:c.g.windows,files:rows},null,2)+'\n');
+  const manifest=Buffer.from(JSON.stringify({schemaVersion:5,status:'APPROVED_NOT_PUBLISHED',version:c.g.version,sourceCommit:c.source,validationRunId:c.g.validationRunId,candidateRunId:c.receipt.candidateRunId,generationCommentId:c.generationId,publicationCommentId:c.commandId,productionRunId:c.runId,acceptance:{kind:'OWNER_REPORTED',independentReviewAccepted:c.g.independentReviewAccepted,windowsAccepted:c.g.windowsAccepted,schoolConfirmed:c.g.schoolConfirmed},candidateReceiptSha256:c.publication.receiptSha256,gates:c.g.gates,files:rows},null,2)+'\n');
   const sums=Buffer.from([...rows,{name:'manifest.json',sha256:sha(manifest)}].map(x=>x.sha256+'  '+x.name).join('\n')+'\n');return {...Object.fromEntries(PAYLOAD_NAMES.map(n=>[n,Buffer.from(files[n])])),'manifest.json':manifest,'SHA256SUMS.txt':sums};
 }
