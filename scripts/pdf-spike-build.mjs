@@ -1,9 +1,15 @@
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import {assertPublicationAllowed} from './release-policy.mjs';
+import {releaseTemplate,releaseScript} from './release-package.mjs';
 
 const root = process.argv[2];
-const mode=process.argv[3]??'spike';
+const requestedMode=process.argv[3]??'spike';
+const formal=requestedMode==='release';
+// The existing unconditional guard runs before any dependency or output access.
+if(formal){try{assertPublicationAllowed();}catch(e){throw Error('Formal release blocked; see docs/RELEASE_GATE.md',{cause:e});}}
+const mode=formal?'preview':requestedMode;
 if(!['spike','preview'].includes(mode))throw Error('Formal release blocked; see docs/RELEASE_GATE.md');
 if (!root) throw new Error('package extraction directory required');
 const read = (p) => readFileSync(join(root,p));
@@ -40,7 +46,7 @@ const payload = {
   worker:b64('pdfjs-dist/build/pdf.worker.mjs'),
   pdflib:b64('pdf-lib/dist/pdf-lib.min.js'),...(mode==='preview'?{jszip:b64('jszip/dist/jszip.min.js')}:{}),assets
 };
-const script = 'const embedded = '+JSON.stringify(payload)+';\n'+probe;
+const script = 'const embedded = '+JSON.stringify(payload)+';\n'+(formal?releaseScript(probe):probe);
 if (/<\/script/i.test(script)) throw new Error('script closing tag');
 const hash = createHash('sha256').update(script).digest('base64');
 const safe = s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -48,7 +54,8 @@ const spikeHtml = '<!doctype html><html lang="ja"><meta charset="utf-8"><meta ht
 const csp="default-src 'none'; script-src 'sha256-"+hash+"' blob:; worker-src blob:; connect-src 'none'; img-src blob: data:; font-src blob: data:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const substitutions={CSP:csp,STYLE:readFileSync('src/app.css','utf8'),LICENSES:safe(licenses),SCRIPT:script};
 if(/<\/style/i.test(substitutions.STYLE))throw Error('style closing tag');
-const html=mode==='preview'?readFileSync('src/app.html','utf8').replace(/@@(CSP|STYLE|LICENSES|SCRIPT)@@/g,(_,key)=>substitutions[key]):spikeHtml;
+const template=mode==='preview'?readFileSync('src/app.html','utf8'):'';
+const html=mode==='preview'?(formal?releaseTemplate(template):template).replace(/@@(CSP|STYLE|LICENSES|SCRIPT)@@/g,(_,key)=>substitutions[key]):spikeHtml;
 mkdirSync('dist',{recursive:true});
 writeFileSync(mode==='preview'?'dist/index.html':'dist/pdf-spike.html',html);
 console.log('single HTML bytes',Buffer.byteLength(html),'SHA-256',createHash('sha256').update(html).digest('hex'));
