@@ -5,6 +5,7 @@ const gradeWorkspace=['grade-empty','grade-content','crop-dialog','grade-status'
 function tab(name){
   if(state.busy)return;
   if(name==='grade'&&!identityReady())name='identity';
+  if(name!=='setup'&&!$('panel-setup').hidden)stopRangeMode();
   captureGradePosition();
   if(gradeOpen||!$('panel-grade').hidden||!$('panel-identity').hidden)stopGradeView();
   if(name==='identity'||name==='grade')for(const id of gradeWorkspace)$('panel-'+name).append($(id));
@@ -184,6 +185,7 @@ function setPreviewScale(value){
   previewScale=Math.max(50,Math.min(200,value));
   $('pdf-preview').parentElement.style.setProperty('--preview-scale',String(previewScale/100));
   $('preview-scale').textContent=previewScale+'%';
+  drawGrid();
 }
 $('preview-minus').onclick=()=>setPreviewScale(previewScale-25);
 $('preview-plus').onclick=()=>setPreviewScale(previewScale+25);
@@ -196,7 +198,7 @@ async function showSelectedPage(){
   const key=$('preview-doc').value,record=key==='m'?state.model:state.answers[Number(key.slice(1))],n=Number($('preview-page').value);
   if(!record||!Number.isInteger(n)||n<1||n>record.doc.numPages){status('preview-status','ページ番号が範囲外です',true);return;}
   beginOperation();state.busy=true;updateControls();
-  try{status('preview-status','表示中');const view=await previewPdf(record,n,$('pdf-preview'));checkOperation();setTemplatePreview(key,n,record,view);status('preview-status','ページ '+n+' / '+record.doc.numPages);}
+  try{status('preview-status','表示中');const view=await previewPdf(record,n,$('pdf-preview'));checkOperation();setTemplatePreview(key,n,view);status('preview-status','ページ '+n+' / '+record.doc.numPages);}
   catch(e){$('pdf-preview').width=0;$('pdf-preview').height=0;status('preview-status','表示失敗：'+String(e.message||e),true);}
   finally{endOperation();state.busy=false;updateControls();}
 }

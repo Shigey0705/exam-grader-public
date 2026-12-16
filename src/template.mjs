@@ -1,7 +1,10 @@
 // Reusable geometry-only template; no PDFs, student IDs, scores or file names.
 export const TEMPLATE_CRITERIA=['知識・技能','思考・判断・表現','主体的に学習に取り組む態度','その他'];
 export const GLOBAL_REGIONS=['studentId','name','total'];
-export const QUESTION_REGIONS=['answer','mark','model'];
+const QUESTION_REGIONS=['answer','mark','model'];
+const SPLIT_QUESTION_REGIONS=[...QUESTION_REGIONS,'score'];
+export const hasSeparateScore=regions=>Object.hasOwn(regions,'score');
+const questionRegionKeys=regions=>regions&&hasSeparateScore(regions)?SPLIT_QUESTION_REGIONS:QUESTION_REGIONS;
 export const newTemplate=()=>({schemaVersion:1,regions:{studentId:null,name:null,total:null},questions:[]});
 const exact=(x,keys)=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
@@ -18,14 +21,14 @@ export function validateTemplate(t){
   for(const key of GLOBAL_REGIONS)validateRegion(t.regions[key]);
   const ids=new Set(),labels=new Set();
   for(const q of t.questions){
-    if(!exact(q,['id','label','max','criterion','rubric','regions'])||typeof q.id!=='string'||!/^q-[1-9][0-9]{0,8}$/.test(q.id)||ids.has(q.id)||!boundedText(q.label,80,true)||q.label!==q.label.trim()||labels.has(q.label)||!integer(q.max,1,1000)||!TEMPLATE_CRITERIA.includes(q.criterion)||!boundedText(q.rubric,2000)||!exact(q.regions,QUESTION_REGIONS))throw Error('問題設定が不正または重複しています');
+    if(!exact(q,['id','label','max','criterion','rubric','regions'])||typeof q.id!=='string'||!/^q-[1-9][0-9]{0,8}$/.test(q.id)||ids.has(q.id)||!boundedText(q.label,80,true)||q.label!==q.label.trim()||labels.has(q.label)||!integer(q.max,1,1000)||!TEMPLATE_CRITERIA.includes(q.criterion)||!boundedText(q.rubric,2000)||!exact(q.regions,questionRegionKeys(q.regions)))throw Error('問題設定が不正または重複しています');
     ids.add(q.id);labels.add(q.label);
-    for(const key of QUESTION_REGIONS)validateRegion(q.regions[key]);
+    for(const key of questionRegionKeys(q.regions))validateRegion(q.regions[key]);
   }
   return t;
 }
 export function templateRegions(t){
-  return [...GLOBAL_REGIONS.map(k=>({key:k,scope:'answer',region:t.regions[k]})),...t.questions.flatMap(q=>QUESTION_REGIONS.map(k=>({key:q.id+':'+k,scope:k==='model'?'model':'answer',region:q.regions[k]})))];
+  return [...GLOBAL_REGIONS.map(k=>({key:k,scope:'answer',region:t.regions[k]})),...t.questions.flatMap(q=>questionRegionKeys(q.regions).map(k=>({key:q.id+':'+k,scope:k==='model'?'model':'answer',region:q.regions[k]})))];
 }
 export function sameGeometry(r,g){
   return r.rotation===g.rotation&&Math.abs(r.userUnit-g.userUnit)<1e-6&&r.view.every((v,i)=>Math.abs(v-g.view[i])<0.01);
@@ -41,4 +44,24 @@ export function makeRegion(viewport,geometry,page,a,b){
   const rect=[Math.max(x,Math.min(p[0],q[0])),Math.max(y,Math.min(p[1],q[1])),Math.min(X,Math.max(p[0],q[0])),Math.min(Y,Math.max(p[1],q[1]))];
   const r={page,rect,view:[...geometry.view],rotation:geometry.rotation,userUnit:geometry.userUnit};
   validateRegion(r);return r;
+}
+
+export function displayRect(viewport,r){
+  const a=viewport.convertToViewportPoint(r.rect[0],r.rect[1]),b=viewport.convertToViewportPoint(r.rect[2],r.rect[3]);
+  return {x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),w:Math.abs(a[0]-b[0]),h:Math.abs(a[1]-b[1])};
+}
+// Use the same page-relative lattice for the overlay and pointer coordinates.
+export function gridMetrics(viewport,geometry,interval){
+  const {x,y,w,h}=displayRect(viewport,{rect:geometry.view});
+  const [left,bottom,right,top]=geometry.view;
+  const rotated=geometry.rotation%180!==0;
+  return {x,y,w,h,dx:w*interval/(rotated?top-bottom:right-left),dy:h*interval/(rotated?right-left:top-bottom)};
+}
+export function snapGridPoint([x,y],grid){
+  const snap=(value,origin,span,step)=>{
+    const relative=value-origin;
+    const line=Math.max(0,Math.min(span,Math.round(relative/step)*step));
+    return origin+(span-relative<Math.abs(line-relative)?span:line);
+  };
+  return [snap(x,grid.x,grid.w,grid.dx),snap(y,grid.y,grid.h,grid.dy)];
 }

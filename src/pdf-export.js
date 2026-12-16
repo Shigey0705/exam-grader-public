@@ -43,10 +43,6 @@ async function checkPdfJsActive(doc){
   const action=await doc.getOpenAction();if(action&&(action.dest||action.action))throw Error('自動アクションのあるPDFは出力できません');
   for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);if((await p.getAnnotations()).length)throw Error('注釈付きPDFは出力できません');}
 }
-function displayRect(viewport,r){
-  const a=viewport.convertToViewportPoint(r.rect[0],r.rect[1]),b=viewport.convertToViewportPoint(r.rect[2],r.rect[3]);
-  return {x:Math.min(a[0],b[0]),y:Math.min(a[1],b[1]),w:Math.abs(a[0]-b[0]),h:Math.abs(a[1]-b[1])};
-}
 // Shared placement math for drawing and conservative preflight.
 function gradePlacement(box,mark,text,font){
   const {x,y,w,h}=box;
@@ -193,7 +189,14 @@ async function generateStudentPDF(i,sourceCache){
   const pages=await doc.copyPages(source.doc,Array.from({length:s.end-s.start+1},(_,n)=>s.start+n-1));
   pages.forEach(p=>doc.addPage(p));
   const font=await doc.embedFont(exportLib.StandardFonts.HelveticaOblique);
-  const marks=template.questions.map((q,index)=>{const v=grade(scorebook.get(i,q.id),q.max);return {region:offsetRegion(q.regions.mark,s),mark:v.mark,text:v.score===0?'':String(v.score),label:'採点欄 '+(index+1)};});
+  const marks=[];
+  for(const [index,q] of template.questions.entries()){
+    const {mark,score}=grade(scorebook.get(i,q.id),q.max);
+    const text=score===0?'':String(score);
+    const split=hasSeparateScore(q.regions),label='採点欄 '+(index+1);
+    marks.push({region:offsetRegion(q.regions.mark,s),mark,text:split?'':text,label:split?label+' 記号':label});
+    if(split&&text)marks.push({region:offsetRegion(q.regions.score,s),mark:null,text,label:label+' 得点'});
+  }
   marks.push({region:offsetRegion(template.regions.total,s),mark:null,text:summary.total+'/'+summary.max,label:'合計点欄'});
   // One bounded source raster per page; no output retry and no source mutation.
   for(let n=1;n<=pages.length;n++){

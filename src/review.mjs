@@ -1,4 +1,4 @@
-import {validateRegion,templateRegions} from './template.mjs';
+import {validateRegion,templateRegions,displayRect,hasSeparateScore,makeRegion,sameGeometry} from './template.mjs';
 import {exportRegions,regionOverlap} from './export-data.mjs';
 export function offsetRegion(r,student){
   const dx=student?.dx??0,dy=student?.dy??0;
@@ -26,19 +26,44 @@ export function partitionPages(records,lines){
 export function checkMarkLayout(t){
   const marks=exportRegions(t);
   const protectedRegions=[t.regions.studentId,t.regions.name,...t.questions.map(q=>q.regions.answer)].filter(Boolean);
-  for(const {region,label} of marks){
-    if(protectedRegions.some(r=>regionOverlap(r,region)))throw Error('記入欄が答案・氏名・学籍番号欄と重複：'+label);
-    const [x,y,X,Y]=region.rect,rotated=region.rotation%180!==0;
-    const w=(rotated?Y-y:X-x)*region.userUnit,h=(rotated?X-x:Y-y)*region.userUnit;
-    if(w<8||h<8)throw Error('採点記入欄が小さすぎます：'+label);
-    const pad=Math.min(2,w*.06,h*.06),innerW=w-2*pad,innerH=h-2*pad;
-    const isTotal=region===t.regions.total;
-    const max=isTotal?t.questions.reduce((n,q)=>n+q.max,0):t.questions.find(q=>q.regions.mark===region).max;
-    const text=isTotal?String(max)+'/'+String(max):String(max);
-    const symbol=isTotal?0:Math.min(innerH*.85,innerW*.40);
-    // Conservative standard-font width budget (digit and slash under .7 em).
-    if(Math.min(18,innerH*.65,(innerW-symbol)/(.7*text.length)*.9)<4)throw Error('得点記入欄が小さすぎます：'+label);
+  for(const item of marks){
+    if(protectedRegions.some(r=>regionOverlap(r,item.region)))throw Error('記入欄が答案・氏名・学籍番号欄と重複：'+item.label);
+    checkWritingSize(item);
   }
+}
+function checkWritingSize({region,label,kind,max}){
+  const [x,y,X,Y]=region.rect,rotated=region.rotation%180!==0;
+  const w=(rotated?Y-y:X-x)*region.userUnit,h=(rotated?X-x:Y-y)*region.userUnit;
+  if(w<8||h<8)throw Error('採点記入欄が小さすぎます：'+label);
+  if(kind==='mark')return;
+  const pad=Math.min(2,w*.06,h*.06),innerW=w-2*pad,innerH=h-2*pad;
+  const text=kind==='total'?String(max)+'/'+String(max):String(max);
+  const symbol=kind==='combined'?Math.min(innerH*.85,innerW*.40):0;
+  // Conservative standard-font width budget (digit and slash under .7 em).
+  if(Math.min(18,innerH*.65,(innerW-symbol)/(.7*text.length)*.9)<4)throw Error('得点記入欄が小さすぎます：'+label);
+}
+export function suggestWritingRegions(t,q,viewport,student,students){
+  if(q.regions.mark&&!hasSeparateScore(q.regions))return {};
+  const a=q.regions.answer;
+  const box=displayRect(viewport,offsetRegion(a,student));
+  const page=displayRect(viewport,{rect:a.view});
+  const scale=viewport.scale;
+  const gap=4*scale,height=18*scale,markWidth=18*scale,scoreWidth=Math.max(22,String(q.max).length*6+4)*scale;
+  const markLeft=box.x+box.w+gap,scoreLeft=markLeft+markWidth+gap;
+  const occupied=templateRegions(t).filter(x=>x.scope==='answer'&&x.region?.page===a.page).map(x=>x.region);
+  const added={};
+  for(const [kind,left,width] of [['mark',markLeft,markWidth],['score',scoreLeft,scoreWidth]]){
+    if(q.regions[kind])continue;
+    if(left+width>page.x+page.w||box.y+height>page.y+page.h)throw Error('右側の余白が足りません');
+    const visible=makeRegion(viewport,a,a.page,[left,box.y],[left+width,box.y+height]);
+    const region=offsetRegion(visible,{dx:-(student?.dx||0),dy:-(student?.dy||0)});
+    if(occupied.some(r=>!sameGeometry(r,region)||regionOverlap(r,region)))throw Error('同じページの登録範囲と重複、またはページ形状が異なります');
+    for(const s of students)offsetRegion(region,s);
+    checkWritingSize({region,label:q.label,kind,max:q.max});
+    occupied.push(region);
+    added[kind]=region;
+  }
+  return added;
 }
 export function gradeFilterMatches(value,max,filter){
   return filter==='all'||(filter==='ungraded'&&value===null)||(filter==='partial'&&value!==null&&value>0&&value<max);
