@@ -103,18 +103,27 @@ try{
     await page.waitForFunction(n=>document.querySelector('#preview-status').textContent.startsWith('ページ '+n+' / '),n);
     await page.waitForFunction(()=>!document.querySelector('#preview-doc').disabled);
   }
-  async function drag(kind,x,y,X,Y,reverse=false,save=true){
-    await page.locator('#region-kind').selectOption(kind);
-    await page.locator('#preview-fit').click();await page.locator('#preview-minus').click();await page.locator('#preview-minus').click();
+  async function fitFixture(){
+    await page.locator('#preview-fit').click();
+    await page.locator('#preview-minus').click();
+    await page.locator('#preview-minus').click();
+  }
+  async function swipe(x,y,X,Y,reverse=false){
     const c=page.locator('#pdf-preview');await c.scrollIntoViewIfNeeded();const b=await c.boundingBox();
     // Fit the page for full-page pointer fixtures. Separate zoom alignment checks below.
     const a={x:b.x+x*b.width,y:b.y+y*b.height},z={x:b.x+X*b.width,y:b.y+Y*b.height};
     const p=reverse?z:a,q=reverse?a:z;
     await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(q.x,q.y,{steps:4});await page.mouse.up();
+  }
+  async function drag(kind,x,y,X,Y,reverse=false,save=true){
+    await page.locator('#region-kind').selectOption(kind);
+    await fitFixture();await swipe(x,y,X,Y,reverse);
     if(save){await page.locator('#region-save').click();assert.match(await page.locator('#template-status').innerText(),/更新しました/);}
     else assert.equal(await page.locator('#region-save').isDisabled(),true);
   }
   await page.locator('#same-layout').click();assert.equal(await page.locator('#same-layout').isChecked(),false);assert.match(await page.locator('#template-status').innerText(),/ページ数が一致/);
+  assert.equal(await page.locator('#auto-writing-regions').isChecked(),true);
+  await page.locator('#auto-writing-regions').uncheck();
   await show('a0',3);
   await drag('studentId',.05,.05,.3,.15);
   await drag('name',.35,.05,.65,.15,true);
@@ -154,10 +163,110 @@ try{
   await page.locator('#template-check').click();
   await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
   console.log('STEP 5 browser: metadata, ordering, 6 region drag, reverse drag, student-relative pages, wrong source refusal, geometry match/mismatch, JSON download/import, invalid schema retention: PASS');
+  const draft=structuredClone(t),draftQuestion=draft.questions[0];
+  draftQuestion.regions={answer:null,mark:null,model:null};
+  draft.questions.push({...structuredClone(draftQuestion),id:'q-2',label:'問2'});
+  await loadTemplate(Buffer.from(JSON.stringify(draft)),'読み込みました');
+  await page.locator('#auto-writing-regions').check();
+  await show('a0',4);await fitFixture();
+  const canvasHash=()=>page.locator('#pdf-preview').evaluate(c=>c.toDataURL());
+  const beforeGrid=await canvasHash();
+  await page.locator('#pdf-grid').check();await page.locator('#grid-spacing').fill('10');
+  await page.locator('#grid-snap').check();
+  const grid=page.locator('#grid-overlay');
+  assert.equal(await grid.isVisible(),true);
+  assert.equal(await canvasHash(),beforeGrid);
+  const pitch=()=>grid.evaluate(e=>parseFloat(e.style.backgroundSize));
+  const originalPitch=await pitch();
+  await page.locator('#preview-plus').click();
+  assert.ok(Math.abs(await pitch()/originalPitch-1.5)<.02);
+  await page.locator('#preview-minus').click();
+  const saveTemplate=async()=>{
+    await page.locator('#template-transfer summary').click();
+    const [d]=await Promise.all([page.waitForEvent('download'),page.locator('#template-save').click()]);
+    await page.locator('#template-transfer summary').click();
+    return JSON.parse(readFileSync(await d.path()));
+  };
+  await page.locator('#question-select').selectOption('q-1');
+  await page.locator('#region-kind').selectOption('answer');
+  await page.locator('#region-start').click();
+  assert.match(await page.locator('#region-mode').innerText(),/連続登録.*問1.*解答欄/);
+  await swipe(.11,.24,.49,.45,true);
+  assert.match(await page.locator('#region-mode').innerText(),/連続登録.*問2/);
+  let one=(await saveTemplate()).questions[0].regions;
+  assert.deepEqual(one.answer.rect.map(Math.round),[20,90,100,120]);
+  assert.ok(one.mark.rect[0]>one.answer.rect[2]&&one.score.rect[0]>one.mark.rect[2]);
+  await show('a0',3);
+  assert.equal(await grid.isVisible(),true);
+  await swipe(.76,.48,.96,.63);
+  assert.match(await page.locator('#template-status').innerText(),/余白/);
+  assert.match(await page.locator('#region-mode').innerText(),/個別登録.*問2.*○△×欄/);
+  await page.locator('#region-undo').click();
+  assert.equal((await saveTemplate()).questions[1].regions.answer,null);
+  await page.locator('#region-start').click();
+  await swipe(.12,.48,.47,.63);
+  assert.equal(await page.locator('#region-stop').isHidden(),true);
+  assert.match(await page.locator('#template-status').innerText(),/連続登録を終了/);
+  // Move, resize, delete and redraw one field while retaining the other.
+  await show('a0',4);
+  await page.locator('#question-select').selectOption('q-1');
+  await page.locator('#region-kind').selectOption('score');
+  await page.locator('#grid-snap').uncheck();
+  await page.locator('#region-edit').click();
+  const [x,y,X,Y]=one.score.rect;
+  await swipe((x+X)/400,1-(y+Y)/320,(x+X+16)/400,1-(y+Y)/320);
+  const moved=(await saveTemplate()).questions[0].regions.score;
+  assert.ok(moved.rect[0]>x+6);
+  assert.ok(Math.abs((moved.rect[2]-moved.rect[0])-(X-x))<.01);
+  await swipe((moved.rect[2]-1)/200,1-(moved.rect[1]+1)/160,(moved.rect[2]+7)/200,1-(moved.rect[1]+1)/160);
+  assert.ok((await saveTemplate()).questions[0].regions.score.rect[2]>moved.rect[2]+6);
+  await page.locator('#region-clear').click();
+  assert.equal((await saveTemplate()).questions[0].regions.score,null);
+  await drag('score',.72,.24,.87,.36);
+  assert.deepEqual((await saveTemplate()).questions[0].regions.mark,one.mark);
+  // A redraw of the answer preserves both already-set writing regions.
+  const prior=(await saveTemplate()).questions[0].regions;
+  await drag('answer',.12,.25,.44,.43);
+  one=(await saveTemplate()).questions[0].regions;
+  assert.deepEqual(one.mark,prior.mark);assert.deepEqual(one.score,prior.score);
+  await show('m',1);
+  assert.equal(await grid.isVisible(),true);
+  await page.locator('#region-kind').selectOption('model');
+  await page.locator('#region-start').click();await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#region-stop').isHidden(),true);
+  await page.locator('#region-start').click();await page.locator('#region-stop').click();
+  assert.equal(await page.locator('#region-stop').isHidden(),true);
+  await page.locator('#region-start').click();
+  await swipe(.1,.25,.55,.42);await swipe(.1,.55,.55,.72);
+  assert.equal(await page.locator('#region-stop').isHidden(),true);
+  assert.ok((await saveTemplate()).questions.every(q=>q.regions.model));
+  await page.locator('#pdf-grid').uncheck();assert.equal(await grid.isHidden(),true);
+  await page.locator('#pdf-grid').check();
+  // The released shared-layout workflow can register both answer and model together.
+  await page.locator('#tab-import').click();
+  await upload('#model',[pdf('mock-shared-key.pdf',2)],'模範解答を取り込みました');
+  await page.locator('#tab-setup').click();await show('m',1);
+  await loadTemplate(Buffer.from(JSON.stringify(draft)),'読み込みました');
+  await page.locator('#same-layout').check();await show('m',1);
+  await page.locator('#question-select').selectOption('q-1');await page.locator('#region-kind').selectOption('answer');
+  await page.locator('#region-start').click();
+  await swipe(.11,.24,.49,.45);await swipe(.11,.52,.49,.75);
+  const shared=(await saveTemplate()).questions;
+  assert.equal(await page.locator('#region-stop').isHidden(),true);
+  for(const q of shared){
+    assert.ok(q.regions.answer&&q.regions.mark&&q.regions.score);
+    assert.deepEqual(q.regions.answer,q.regions.model);
+  }
+  await page.locator('#tab-import').click();
+  await upload('#model',[pdf('mock-key.pdf',1)],'模範解答を取り込みました');
+  await page.locator('#tab-setup').click();await show('m',1);
+  await loadTemplate(data,'読み込みました');
+  console.log('Setup grid, snap, continuous registration, shared layout, editing and fallback: PASS');
   // STEP 6: distinct pixels verify student-relative page mapping and question changes.
   const t2=structuredClone(t),q2=structuredClone(t.questions[0]);
   q2.id='q-2';q2.label='問2';q2.max=3;q2.criterion='知識・技能';q2.rubric='計算3点';
   q2.regions.answer.page=1;q2.regions.answer.rect=[95,65,115,85];q2.regions.mark.page=1;
+  q2.regions.mark.rect=[150,57,168,74];q2.regions.score={...q2.regions.mark,rect:[173,57,195,74]};
   q2.regions.model.rect=[20,30,70,80];t2.questions.push(q2);
   await loadTemplate(Buffer.from(JSON.stringify(t2)),'読み込みました');
   await page.locator('#tab-grade').click();
@@ -340,6 +449,7 @@ try{
   const saved=JSON.parse(jsonBackup);
   assert.equal(saved.position.questionId,'q-2');assert.equal(saved.students[0].id,'0007');
   assert.equal(saved.students[0].name,'架空,名');assert.equal(saved.schemaVersion,2);assert.equal(saved.students[1].dx,2);assert.equal(saved.students[1].dy,1);assert.equal(saved.students[1].reviewed,true);assert.equal(saved.scores[1]['q-1'],0);
+  assert.deepEqual(saved.template.questions[1].regions.score,q2.regions.score);
   assert.equal(Object.hasOwn(saved.scores[1],'q-2'),false);assert.ok(saved.history.length>0);
   assert.match(saved.answers[0].sha256,/^[a-f0-9]{64}$/);
   const zipInfo=execFileSync('python3',['-c',[
@@ -437,7 +547,7 @@ try{
     await page.locator('#tab-import').click();
     await desktopControls(['mode','pages-per','answers','model','to-setup']);
     await page.locator('#tab-setup').click();
-    await desktopControls(['preview-doc','preview-page','preview-minus','preview-fit','preview-plus','same-layout','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','template-check']);
+    await desktopControls(['preview-doc','preview-page','preview-minus','preview-fit','preview-plus','pdf-grid','grid-spacing','grid-snap','same-layout','auto-writing-regions','question-select','question-label','question-max','question-criterion','question-rubric','question-add','question-update','question-delete','region-kind','region-save','region-clear','region-edit','region-undo','region-start','template-check']);
     // The visual overlay must remain exactly aligned with the rendered canvas.
     await page.locator('#preview-doc').selectOption('m');
     await page.locator('#preview-page').fill('1');
@@ -521,6 +631,9 @@ try{
     await page.locator('#student-list input').first().fill('0099');
     await page.locator('#tab-setup').click();
     const c=structuredClone(t2);
+    // Keep the released combined-field geometry for existing PDF diagnostics.
+    c.questions[1].regions.mark.rect=[...t.questions[0].regions.mark.rect];
+    delete c.questions[1].regions.score;
     function applyGeometry(r){
       r.rotation=options.rotation||0;
       if(options.crop)r.view=[...options.crop];
@@ -622,7 +735,10 @@ try{
   await upload('#answers',[pdf('mock-120.pdf',120)],'答案を取り込みました');
   await page.locator('#tab-grade').click();assert.equal(await page.locator('#grade-content').isHidden(),true);
   await page.locator('#tab-setup').click();
-  const large=structuredClone(t2);for(const q of large.questions){q.regions.answer.page=1;q.regions.mark.page=1;}large.questions[1].regions.mark.rect=[150,10,190,45];
+  const large=structuredClone(t2);
+  for(const q of large.questions){q.regions.answer.page=1;q.regions.mark.page=1;}
+  large.questions[1].regions.mark.rect=[145,10,165,39];
+  large.questions[1].regions.score.rect=[171,10,195,39];
   await loadTemplate(Buffer.from(JSON.stringify(large)),'読み込みました');
   await page.locator('#template-check').click();await page.waitForFunction(()=>document.querySelector('#template-verification').textContent.startsWith('形状照合済み'));
   await page.locator('#tab-import').click();

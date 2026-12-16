@@ -1,4 +1,5 @@
 import {grade,summarize} from './grading.mjs';
+import {hasSeparateScore} from './template.mjs';
 export function exportFilename(index,id){
   if(!Number.isSafeInteger(index)||index<0||index>=120)throw Error('不正な出力番号');
   const safe=/^[A-Za-z0-9_-]{1,40}$/.test(id)?'-'+id:'';
@@ -23,7 +24,12 @@ export function regionOverlap(a,b){
   return a.page===b.page&&a.rect[0]<b.rect[2]&&b.rect[0]<a.rect[2]&&a.rect[1]<b.rect[3]&&b.rect[1]<a.rect[3];
 }
 export function exportRegions(template){
-  const out=[{region:template.regions.total,label:'合計点'},...template.questions.map(q=>({region:q.regions.mark,label:q.label}))];
+  const out=[{region:template.regions.total,label:'合計点',kind:'total',max:template.questions.reduce((sum,q)=>sum+q.max,0)}];
+  for(const q of template.questions){
+    const split=hasSeparateScore(q.regions);
+    out.push({region:q.regions.mark,label:q.label+(split?' ○△×欄':''),kind:split?'mark':'combined',max:q.max});
+    if(split)out.push({region:q.regions.score,label:q.label+' 得点欄',kind:'score',max:q.max});
+  }
   for(const item of out)if(!item.region)throw Error('記入範囲が未設定：'+item.label);
   for(let i=0;i<out.length;i++)for(let j=i+1;j<out.length;j++)if(regionOverlap(out[i].region,out[j].region))throw Error('記入範囲が重複：'+out[i].label+' / '+out[j].label);
   return out;
